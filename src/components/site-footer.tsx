@@ -14,6 +14,7 @@ export function SiteFooter() {
         </p>
         <nav className="flex flex-wrap gap-4">
           <Link href="/top-government-contractors" className="underline">Top government contractors</Link>
+          <Link href="/digest" className="underline">Free weekly email</Link>
           <Link href="/programs" className="underline">Sectors and programs</Link>
           <Link href="/grant-programs" className="underline">Grant programs</Link>
           <Link href="/disclaimer" className="underline">Disclaimer</Link>

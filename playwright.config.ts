@@ -45,6 +45,7 @@ export default defineConfig({
       AUTH_SECRET: process.env.AUTH_SECRET ?? "e2e-only-secret-not-for-production-use",
       AUTH_TRUST_HOST: "true",
       ADMIN_EMAILS: "admin@e2e.test",
+      EMAIL_LOG_ONLY: "1",
     },
   },
 });

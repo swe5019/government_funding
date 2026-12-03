@@ -669,3 +669,23 @@ model StripeEvent {
   type        String
   processedAt DateTime @default(now()) @db.Timestamptz
 }
+
+/// Free weekly email of the largest new federal awards to public companies. Double opt-in:
+/// confirmedAt is set when the person clicks the link in the confirmation email.
+model DigestSubscriber {
+  id               String    @id @default(cuid())
+  email            String    @unique
+  /// Secret in confirm and unsubscribe links
+  token            String    @unique
+  /// Where they signed up, e.g. "home", "rankings", "company:lmt"
+  source           String?
+  confirmedAt      DateTime? @db.Timestamptz
+  unsubscribedAt   DateTime? @db.Timestamptz
+  /// Last confirmation email, to throttle re-sends
+  confirmSentAt    DateTime? @db.Timestamptz
+  lastDigestSentAt DateTime? @db.Timestamptz
+  createdAt        DateTime  @default(now()) @db.Timestamptz
+  updatedAt        DateTime  @updatedAt @db.Timestamptz
+
+  @@index([createdAt])
+}

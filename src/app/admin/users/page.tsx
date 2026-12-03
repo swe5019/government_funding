@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { formatDate } from "@/lib/format";
 import { requireAdmin } from "@/lib/admin/require-admin";
 import { getUserSummary, listUsers, type AdminUserRow } from "@/lib/admin/users";
+import { getDigestSummary } from "@/lib/digest";
 import { getWaitlistSummary, PRICE_ANSWERS } from "@/lib/waitlist";
 
 export default function UsersPage({ searchParams }: PageProps<"/admin/users">) {
@@ -24,7 +25,7 @@ async function Users({ searchParams }: { searchParams: PageProps<"/admin/users">
   await requireAdmin();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
-  const [summary, users, waitlist] = await Promise.all([getUserSummary(), listUsers({ q }), getWaitlistSummary()]);
+  const [summary, users, waitlist, digest] = await Promise.all([getUserSummary(), listUsers({ q }), getWaitlistSummary(), getDigestSummary()]);
   const tiles: [string, number][] = [
     ["Users", summary.total],
     ["New, 7 days", summary.last7Days],
@@ -44,6 +45,30 @@ async function Users({ searchParams }: { searchParams: PageProps<"/admin/users">
             <div className="tabular text-xl font-semibold">{n.toLocaleString()}</div>
           </div>
         ))}
+      </section>
+
+      <section className="space-y-3 rounded-md border border-line bg-surface p-4" aria-labelledby="digest-heading">
+        <h2 id="digest-heading" className="font-semibold">
+          Free weekly email: {digest.confirmed.toLocaleString()} confirmed
+          <span className="ml-2 text-sm font-normal text-muted">
+            ({digest.last7Days} new in the last 7 days · {digest.pending} awaiting confirmation · {digest.unsubscribed} unsubscribed)
+          </span>
+        </h2>
+        <table className="w-full max-w-md text-sm">
+          <tbody className="divide-y divide-line">
+            {digest.bySource.map((s) => (
+              <tr key={s.source}>
+                <td className="py-1 font-mono text-xs">{s.source}</td>
+                <td className="tabular py-1 text-right">{s.n}</td>
+              </tr>
+            ))}
+            {!digest.bySource.length && (
+              <tr>
+                <td className="py-1 text-muted">No confirmed subscribers yet</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </section>
 
       <section className="space-y-3 rounded-md border border-line bg-surface p-4" aria-labelledby="waitlist-heading">

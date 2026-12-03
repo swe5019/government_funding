@@ -11,7 +11,7 @@ import { EarlySignalsSection } from "@/components/early-signals";
 import { getAnnouncements, getContractFilings } from "@/lib/announcements";
 import { getCommitments } from "@/lib/commitments";
 import { LastUpdated } from "@/components/last-updated";
-import { UpgradeNotice } from "@/components/upgrade-notice";
+import { DigestSignup } from "@/components/digest-signup";
 import { getCompanySnippet } from "@/lib/rankings";
 import { MatchBadge } from "@/components/match-badge";
 import { SourceLink } from "@/components/source-link";
@@ -138,9 +138,14 @@ async function Company({ params }: { params: PageProps<"/company/[ticker]">["par
       )}
 
       {!viewer.entitlements.emailAlerts && (
-        <UpgradeNotice title={`Get an email when ${company.ticker} wins a new federal award`} source="company-alert">
-          Pro sends alerts the day an award is published, instead of the free view&rsquo;s 7-day delay.
-        </UpgradeNotice>
+        <DigestSignup source="company" title={`Follow ${company.ticker} and other government contractors for free`}>
+          Every Monday: the largest new federal contracts and grants to public companies, including {company.ticker}.
+          Want an alert the day {company.ticker} wins an award?{" "}
+          <Link href="/pricing?from=company-alert#waitlist" className="underline">
+            Join the Pro waitlist
+          </Link>
+          .
+        </DigestSignup>
       )}
 
       <section className={section}>

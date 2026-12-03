@@ -18,7 +18,8 @@ export default function PrivacyPage() {
       </p>
       <p className="text-sm">
         If you join the Pro waitlist we store your email address and your optional price answer, and use them only to tell you
-        about Pro. We count visits with Vercel Web Analytics, which does not use cookies.
+        about Pro. If you sign up for the free weekly email we store your email address, where you signed up and when you
+        confirmed, and use them only to send that email; every email has a one-click unsubscribe link. We count visits with Vercel Web Analytics, which does not use cookies.
       </p>
       <p className="text-sm text-muted">Questions: {siteConfig.supportEmail}</p>
     </article>

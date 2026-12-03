@@ -22,6 +22,15 @@ export const featureConfig = {
   screener: {
     pageSize: 100,
   },
+  /** Free weekly email of the largest newly published awards to public companies. */
+  digest: {
+    /** Awards listed per email. */
+    maxAwards: 12,
+    /** A pending sign-up gets at most one confirmation email per this many minutes. */
+    confirmResendMinutes: 10,
+    /** Pause between sends (Resend's default limit is 2 requests per second). */
+    sendGapMs: 600,
+  },
   export: {
     /** Hard cap on rows per CSV download. */
     maxRows: 50_000,

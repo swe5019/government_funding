@@ -12,12 +12,14 @@ let client: Resend | undefined;
 
 /**
  * Send transactional email through Resend. Without RESEND_API_KEY outside production, the
- * message is printed to the server console instead (local development).
+ * message is printed to the server console instead (local development), as it is anywhere with
+ * EMAIL_LOG_ONLY=1.
  */
 export async function sendEmail(msg: EmailMessage): Promise<void> {
   const key = process.env.RESEND_API_KEY;
-  if (!key) {
-    if (process.env.NODE_ENV === "production") throw new Error("RESEND_API_KEY is not set");
+  // EMAIL_LOG_ONLY=1: print instead of sending even in a production build (end-to-end tests).
+  if (!key || process.env.EMAIL_LOG_ONLY === "1") {
+    if (process.env.NODE_ENV === "production" && process.env.EMAIL_LOG_ONLY !== "1") throw new Error("RESEND_API_KEY is not set");
     console.log(`\n[email:dev] to=${msg.to} subject="${msg.subject}"\n${msg.text}\n`);
     return;
   }
