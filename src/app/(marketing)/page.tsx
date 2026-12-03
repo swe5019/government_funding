@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { DigestSignup } from "@/components/digest-signup";
 import { JsonLd } from "@/components/json-ld";
 import { SearchForm } from "@/components/search-form";
 import { programs as programConfigs } from "@/config/programs";
@@ -70,6 +71,8 @@ export default function HomePage() {
           </Link>
         </p>
       </section>
+
+      <DigestSignup source="home" />
 
       <Suspense fallback={<div className="h-64 animate-pulse rounded-md bg-line" aria-busy="true" />}>
         <TopTen />

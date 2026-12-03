@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { LastUpdated } from "@/components/last-updated";
+import { DigestSignup } from "@/components/digest-signup";
 import { RankingNav, RankingTable } from "@/components/ranking-table";
 import { UpgradeNotice } from "@/components/upgrade-notice";
 import { dataConfig } from "@/config/data";
@@ -55,6 +56,7 @@ async function Rankings() {
         amountLabel="Obligated last 12 months"
         changeLabel="vs prior year"
       />
+      <DigestSignup source="rankings" />
       {!viewer.entitlements.screener && (
         <UpgradeNotice title="Filter, sort and get alerts" source="rankings">
           Pro adds a screener (award growth, award size vs market cap, agency, sector), daily data instead of a 7-day

@@ -1,4 +1,6 @@
+import { dataConfig } from "@/config/data";
 import { DISCLAIMER, siteConfig } from "@/config/site";
+import { formatUsdCompact } from "@/lib/format";
 import { escapeHtml, type EmailMessage } from "./send";
 
 /** Plain, client-safe layout shared by all emails. */
@@ -80,5 +82,76 @@ export function alertDigestEmail(to: string, awards: AlertAward[], extra: number
       DISCLAIMER,
     ].join("\n"),
     headers: { "List-Unsubscribe": `<${manageUrl}>` },
+  };
+}
+
+const button = (href: string, label: string) =>
+  `<p style="margin:20px 0"><a href="${escapeHtml(href)}" style="background:#1f5fbf;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;display:inline-block">${escapeHtml(label)}</a></p>`;
+
+/** Double opt-in for the free weekly email. */
+export function digestConfirmEmail(to: string, token: string): EmailMessage {
+  const url = `${siteConfig.url}/digest/confirm/${encodeURIComponent(token)}`;
+  return {
+    to,
+    subject: `Confirm your ${siteConfig.name} weekly email`,
+    html: layout(
+      "Confirm your subscription",
+      `<p>Click the button to get a free weekly email of the largest new federal contracts and grants to public companies.</p>
+${button(url, "Confirm subscription")}
+<p style="font-size:13px;color:#5b6474">If you didn't sign up, ignore this email and you won't hear from us.</p>`,
+    ),
+    text: `Confirm your free ${siteConfig.name} weekly email:\n${url}\n\nIf you didn't sign up, ignore this email.\n\n${DISCLAIMER}`,
+  };
+}
+
+export interface DigestAward {
+  ticker: string;
+  companyName: string;
+  obligation: number;
+  actionDate: Date;
+  agencyName: string | null;
+  description: string | null;
+}
+
+/** The free weekly email: largest awards to public companies published on the free site this week. */
+export function weeklyDigestEmail(to: string, token: string, awards: DigestAward[], weekLabel: string): EmailMessage {
+  const unsubscribeUrl = `${siteConfig.url}/digest/unsubscribe/${encodeURIComponent(token)}`;
+  const oneClick = `${siteConfig.url}/api/digest/unsubscribe?token=${encodeURIComponent(token)}`;
+  const company = (t: string) => `${siteConfig.url}/company/${encodeURIComponent(t)}?utm_source=digest`;
+  const rankings = `${siteConfig.url}/top-government-contractors?utm_source=digest`;
+  const pricing = `${siteConfig.url}/pricing?from=digest#waitlist`;
+  const top = awards[0];
+  const subject = top
+    ? `${top.ticker} ${usd(top.obligation)} and ${awards.length - 1} more federal awards this week`
+    : `${siteConfig.name} weekly`;
+  const rows = awards
+    .map(
+      (a) => `<tr><td style="padding:8px 0;border-top:1px solid #e3e6eb">
+<div style="font-weight:600"><a href="${escapeHtml(company(a.ticker))}" style="color:#111827">${escapeHtml(a.ticker)}</a> · ${escapeHtml(a.companyName)} · ${escapeHtml(usd(a.obligation))}</div>
+<div style="font-size:13px">${escapeHtml(a.description ?? "Award")}</div>
+<div style="font-size:12px;color:#5b6474">${escapeHtml(a.agencyName ?? "")} · ${day(a.actionDate)}</div></td></tr>`,
+    )
+    .join("");
+  return {
+    to,
+    subject,
+    html: layout(
+      `Largest federal awards to public companies, ${weekLabel}`,
+      `<p style="font-size:13px;color:#5b6474">Contracts and grants on awards with a lifetime value of ${escapeHtml(formatUsdCompact(dataConfig.minAwardUsd))} or more, published on ${escapeHtml(siteConfig.name)}'s free site this week.</p>
+<table role="presentation" width="100%">${rows}</table>
+<p style="font-size:13px;margin-top:16px"><a href="${escapeHtml(rankings)}">See the top government contractors</a></p>
+<p style="font-size:13px">Want these the day they're published, plus alerts for the companies you follow? <a href="${escapeHtml(pricing)}">Join the Pro waitlist</a>.</p>
+<p style="font-size:12px;color:#5b6474"><a href="${escapeHtml(unsubscribeUrl)}">Unsubscribe</a></p>`,
+    ),
+    text: [
+      `Largest federal awards to public companies, ${weekLabel}:`,
+      ...awards.map((a) => `- ${a.ticker} (${a.companyName}) ${usd(a.obligation)}: ${a.description ?? "Award"} — ${a.agencyName ?? ""}, ${day(a.actionDate)}`),
+      "",
+      `Top government contractors: ${rankings}`,
+      `Unsubscribe: ${unsubscribeUrl}`,
+      "",
+      DISCLAIMER,
+    ].join("\n"),
+    headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
   };
 }

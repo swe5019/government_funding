@@ -12,6 +12,7 @@ const PAGES = [
   "/program/space",
   "/grant-programs",
   "/grant-programs/11.037",
+  "/digest",
   "/pricing",
   "/signin",
   "/disclaimer",
@@ -147,5 +148,22 @@ test("yearly rankings link from the rolling ranking, and unknown years are not f
   await expect(page).toHaveTitle(/Top government contractors 2025/);
   await page.goto("/top-government-contractors/1999");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+});
+
+test("free weekly email: sign up from the home page and get asked to confirm", async ({ page }) => {
+  await page.goto("/");
+  const box = page.getByRole("region", { name: "Free weekly email" });
+  await box.getByLabel("Email address").fill(`reader-${Date.now()}@example.com`);
+  await box.getByRole("button", { name: "Get the weekly email" }).click();
+  await expect(page).toHaveURL(/\/digest\?status=sent/);
+  await expect(page.getByRole("status")).toContainText("Check your inbox");
+});
+
+test("an unknown confirm link says so, and unsubscribe needs a button press", async ({ page }) => {
+  await page.goto("/digest/confirm/not-a-real-token");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("isn’t valid");
+  await page.goto("/digest/unsubscribe/not-a-real-token");
+  await page.getByRole("button", { name: "Unsubscribe" }).click();
+  await expect(page.getByRole("status")).toContainText("isn't valid");
 });
 

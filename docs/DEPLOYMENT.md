@@ -43,6 +43,10 @@ Go through the steps in order. Each one says what to copy where.
 1. Add and verify your sending domain (DNS: SPF, DKIM; add DMARC too).
 2. Create an API key with "Sending access" → `RESEND_API_KEY`.
 3. `EMAIL_FROM="Alloqent <no-reply@alloqent.com>"`, on the verified domain.
+4. The free weekly email (`/digest`, double opt-in) is sent by the `weekly-digest` ingest job on Mondays
+   (scheduled run). Resend's free plan allows 100 emails a day and 3,000 a month: past ~90 subscribers,
+   move to a paid Resend plan or the Monday send will start failing partway. Subscribers and sign-up
+   sources are on `/admin/users`.
 
 ## 3. Google sign-in (optional)
 
