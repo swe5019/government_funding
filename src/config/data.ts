@@ -10,6 +10,8 @@ export const dataConfig = {
    * below it after raising it.
    */
   minAwardUsd: 100_000_000,
+  /** First calendar year with a full year of loaded history: yearly ranking pages start here. */
+  rankingsFirstYear: 2025,
   /** `usaspending-backfill --lite`: years of history for the free database. */
   liteBackfill: { years: 2 },
   /** Daily incremental re-reads this many days before the last loaded date to catch late edits. */

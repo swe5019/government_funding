@@ -4,6 +4,7 @@ import { expect, expectAccessible, test } from "./fixtures";
 const PAGES = [
   "/",
   "/top-government-contractors",
+  "/top-government-contractors/2025",
   "/search?q=lockheed",
   "/company/LMT",
   "/programs",
@@ -136,5 +137,15 @@ test("top contractors ranks linked companies and the home page links to it", asy
 test("company page title names the company and its 12-month total", async ({ page }) => {
   await page.goto("/company/LMT");
   await expect(page).toHaveTitle(/\(LMT\) government contracts and federal awards/);
+});
+
+test("yearly rankings link from the rolling ranking, and unknown years are not found", async ({ page }) => {
+  await page.goto("/top-government-contractors");
+  await page.getByRole("link", { name: "2025", exact: true }).click();
+  await expect(page).toHaveURL(/\/top-government-contractors\/2025$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Top government contractors of 2025");
+  await expect(page).toHaveTitle(/Top government contractors 2025/);
+  await page.goto("/top-government-contractors/1999");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
 
