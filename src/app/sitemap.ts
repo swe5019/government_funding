@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 import { siteConfig } from "@/config/site";
 import { prisma } from "@/lib/db";
-import { getIndexableTickers } from "@/lib/rankings";
+import { getIndexableTickers, rankingYears } from "@/lib/rankings";
 
 /** Sitemaps cap at 50,000 URLs; split with generateSitemaps if companies ever exceed this. */
 const MAX_COMPANIES = 40_000;
@@ -27,6 +27,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: `${base}/`, changeFrequency: "daily", priority: 1 },
     { url: `${base}/top-government-contractors`, lastModified: dataDate, changeFrequency: "daily", priority: 0.9 },
+    ...rankingYears().map((y) => ({
+      url: `${base}/top-government-contractors/${y}`,
+      lastModified: dataDate,
+      changeFrequency: (y === new Date().getUTCFullYear() ? "daily" : "monthly") as "daily" | "monthly",
+      priority: 0.8,
+    })),
     { url: `${base}/programs`, lastModified: dataDate, changeFrequency: "daily", priority: 0.8 },
     { url: `${base}/grant-programs`, lastModified: dataDate, changeFrequency: "daily", priority: 0.6 },
     { url: `${base}/pricing`, changeFrequency: "monthly", priority: 0.5 },

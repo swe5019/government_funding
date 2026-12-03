@@ -1,4 +1,6 @@
 import { plans } from "@/config/plans";
+import { Prisma } from "@/generated/prisma/client";
+import { dataConfig } from "@/config/data";
 import { prisma } from "@/lib/db";
 import { dataWindow } from "@/lib/gating/dataCutoff";
 import { CONFIRMED_SQL } from "@/lib/mapping/sql";
@@ -60,3 +62,46 @@ export async function getIndexableTickers(limit: number): Promise<string[]> {
   );
   return rows.map((r) => r.ticker);
 }
+
+/** Calendar years with a ranking page: from the first full year of loaded history to this year. */
+export function rankingYears(now = new Date()): number[] {
+  const out: number[] = [];
+  for (let y = dataConfig.rankingsFirstYear; y <= now.getUTCFullYear(); y++) out.push(y);
+  return out;
+}
+
+export interface YearRankingRow {
+  cik: string;
+  ticker: string;
+  name: string;
+  sector: string | null;
+  total: number;
+  topAgency: string | null;
+}
+
+/** Public companies by net federal obligations in one calendar year (free view), largest first. */
+export async function getTopContractorsForYear(year: number, limit: number): Promise<YearRankingRow[]> {
+  const view = publicWindow().view;
+  const from = `${year}-01-01`;
+  const to = `${year}-12-01`;
+  const rows = await prisma.$queryRaw<(Omit<YearRankingRow, "total"> & { total: string })[]>(Prisma.sql`
+    WITH a AS (
+      SELECT "companyCik" AS cik, SUM(obligated) AS total
+      FROM "CompanyAwardMonthly"
+      WHERE view = ${view}::"DataView" AND "agencyCode" = 'ALL' AND category = 'ALL' AND NOT "includesPossible"
+        AND month BETWEEN ${from}::date AND ${to}::date
+      GROUP BY 1
+      HAVING SUM(obligated) > 0
+    )
+    SELECT c.cik, c.ticker, c.name, c.sector, a.total::text AS total,
+           (SELECT ag.name FROM "CompanyAwardMonthly" x LEFT JOIN "Agency" ag ON ag.code = x."agencyCode"
+            WHERE x."companyCik" = c.cik AND x.view = ${view}::"DataView" AND x."agencyCode" <> 'ALL'
+              AND x.category = 'ALL' AND NOT x."includesPossible" AND x.month BETWEEN ${from}::date AND ${to}::date
+            GROUP BY ag.name ORDER BY SUM(x.obligated) DESC LIMIT 1) AS "topAgency"
+    FROM a JOIN "Company" c ON c.cik = a.cik
+    WHERE c.ticker NOT LIKE 'X:%'
+    ORDER BY a.total DESC, c.ticker ASC
+    LIMIT ${limit}`);
+  return rows.map((r) => ({ ...r, total: Number(r.total) }));
+}
+
