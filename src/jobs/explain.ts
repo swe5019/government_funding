@@ -32,6 +32,16 @@ export async function explain(opts: { ueis: string[]; log?: Logger }) {
     log.info(`  match: ${m ? JSON.stringify(m) : "none"}`);
   }
 
+  // Where Unclassified money comes from, with agency names and the assistance listings involved.
+  const uncl = await q<{ code: string | null; name: string | null; category: string; listing: string | null; total: string }>(
+    `SELECT a."awardingAgencyCode" AS code, ag.name, a.category::text AS category, a."assistanceListing" AS listing, SUM(a."totalObligated")::text AS total
+     FROM "AwardProgram" ap JOIN "Award" a ON a.id = ap."awardId" LEFT JOIN "Agency" ag ON ag.code = a."awardingAgencyCode"
+     WHERE ap."programSlug" = 'sector-unclassified'
+     GROUP BY 1, 2, 3, 4 ORDER BY abs(SUM(a."totalObligated")) DESC LIMIT 40`,
+  );
+  log.info("unclassified awards by agency, category and assistance listing (lifetime totals):");
+  for (const u of uncl) log.info(`  ${u.code} ${u.name ?? "?"} | ${u.category} | listing ${u.listing ?? "-"} | ${Math.round(Number(u.total) / 1e6)}M`);
+
   const runs = await q<{ id: string; startedAt: Date }>(`SELECT id, "startedAt" FROM "DataQualityRun" ORDER BY "startedAt" DESC LIMIT 2`);
   for (const run of runs) {
     const checks = await q<Record<string, unknown>>(
