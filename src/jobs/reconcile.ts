@@ -86,8 +86,13 @@ export async function reconcile(
       let awardMismatches = 0;
       let bigMismatches = 0;
       let txMismatches = 0;
-      // Transactions are compared over the history we load (company totals are built from them).
-      const { rows: first } = await client.query<{ since: string | null }>(`SELECT MIN("actionDate")::text AS since FROM "AwardTransaction"`);
+      // Transactions are compared over the history we load (company totals are built from them):
+      // from the first month the backfill completed. Stray older rows (late edits to old awards
+      // arrive through the daily load) don't mean we hold the full history before that.
+      const { rows: first } = await client.query<{ since: string | null }>(
+        `SELECT MIN(substring("chunkKey" from '^(?:contracts|assistance):(\\d{4}-\\d{2})')) || '-01' AS since
+         FROM "IngestionRun" WHERE job = 'usaspending_backfill' AND status = 'SUCCEEDED' AND "chunkKey" !~ ':partial:'`,
+      );
       const since = first[0]?.since ?? null;
       for (const a of awards) {
         stats.rowsRead++;
