@@ -4,6 +4,7 @@ import { dataConfig } from "@/config/data";
 import { sendAlerts } from "@/jobs/alerts";
 import { syncAgencies } from "@/jobs/agencies";
 import { dodAnnouncements } from "@/jobs/dod-announcements";
+import { explain } from "@/jobs/explain";
 import { dbStats } from "@/jobs/db-stats";
 import { pruneAwards } from "@/jobs/prune-awards";
 import { weeklyDigest } from "@/jobs/weekly-digest";
@@ -70,6 +71,7 @@ Jobs:
       --forms 424B4        prospectus form to excerpt   --terms "lock-up,..."  phrases to find
   weekly-digest          Free weekly email of the largest new awards to confirmed subscribers (Mondays)
   prune-awards           Delete stored awards below the storage cutoff, compact the tables, rebuild totals
+  explain <UEIS>         Read-only: why recipients matched (or didn't), and the last reconcile problems
   db-stats               Read-only report: database size, largest tables, awards by size
       --limit <n>          max companies this run
 `;
@@ -223,6 +225,10 @@ async function main() {
       break;
     case "db-stats":
       await dbStats();
+      break;
+    case "explain":
+      // Read-only: e.g. explain D8QQPFNYJD63,N3PBJAVNKF61
+      await explain({ ueis: arg ? arg.split(",") : [] });
       break;
     default:
       console.error(`unknown job "${job}"\n\n${USAGE}`);
