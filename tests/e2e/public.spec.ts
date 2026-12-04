@@ -179,8 +179,8 @@ test("company page shows reported share counts and offering filings", async ({ p
 
 test("IPO lock-up schedule on the company page and the lock-up calendar", async ({ page }) => {
   await page.goto("/company/SPCX");
-  await expect(page.getByRole("heading", { name: "IPO lock-up schedule" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "final prospectus (SEC Form 424B4)" })).toHaveAttribute("href", /sec\.gov/);
+  await expect(page.getByRole("heading", { name: /Dilution & Lock-up Tracker/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /SEC 424B4 final prospectus/ })).toHaveAttribute("href", /sec\.gov/);
   await expect(page.getByText("Condition not met").first()).toBeVisible();
   await page.goto("/ipo-lockups");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Upcoming IPO lock-up expirations");
