@@ -40,6 +40,17 @@ async function main() {
   await q(`INSERT INTO "Company" (cik, ticker, tickers, name, "isMajorExchange", "updatedAt")
            VALUES ('0002000001', 'QNT', '{QNT}', 'Quantinuum, Inc.', true, now())`);
 
+  // Share counts and an offering filing for LMT, and a company with an IPO lock-up schedule.
+  const LMT = "0000936468";
+  for (const [asOf, shares] of [["2024-07-15", 239_500_000], ["2025-07-14", 234_200_000], ["2026-07-13", 231_900_000]] as const) {
+    await q(`INSERT INTO "ShareCount" ("companyCik", "asOf", shares, form, accession, "filedAt", concept)
+             VALUES ($1, $2::date, $3, '10-Q', $4, $2::date, 'dei:EntityCommonStockSharesOutstanding')`, [LMT, asOf, shares, `e2e-${asOf}`]);
+  }
+  await q(`INSERT INTO "SecFiling" (accession, "companyCik", form, "filedAt", url, "matchedTerms")
+           VALUES ('e2e-s8', $1, 'S-8', now()::date, 'https://www.sec.gov/Archives/edgar/data/936468/e2e-s8.htm', '{}')`, [LMT]);
+  await q(`INSERT INTO "Company" (cik, ticker, tickers, name, "isMajorExchange", "updatedAt")
+           VALUES ('0001181412', 'SPCX', '{SPCX}', 'Space Exploration Technologies Corp.', true, now())`);
+
   const expires = new Date(Date.now() + 86_400_000);
   for (const u of Object.values(E2E_USERS)) {
     await q(

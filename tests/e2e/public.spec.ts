@@ -13,6 +13,8 @@ const PAGES = [
   "/grant-programs",
   "/grant-programs/11.037",
   "/digest",
+  "/ipo-lockups",
+  "/company/SPCX",
   "/pricing",
   "/signin",
   "/disclaimer",
@@ -165,5 +167,23 @@ test("an unknown confirm link says so, and unsubscribe needs a button press", as
   await page.goto("/digest/unsubscribe/not-a-real-token");
   await page.getByRole("button", { name: "Unsubscribe" }).click();
   await expect(page.getByRole("status")).toContainText("isn't valid");
+});
+
+test("company page shows reported share counts and offering filings", async ({ page }) => {
+  await page.goto("/company/LMT");
+  const section = page.locator("section", { has: page.getByRole("heading", { name: "Shares outstanding and dilution" }) });
+  await expect(section.getByText("231.9M").first()).toBeVisible();
+  await expect(section.getByText("Shares registered for employee stock plans")).toBeVisible();
+  await expect(section.getByRole("link", { name: "SEC filing" })).toHaveAttribute("href", /sec\.gov/);
+});
+
+test("IPO lock-up schedule on the company page and the lock-up calendar", async ({ page }) => {
+  await page.goto("/company/SPCX");
+  await expect(page.getByRole("heading", { name: "IPO lock-up schedule" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "final prospectus (SEC Form 424B4)" })).toHaveAttribute("href", /sec\.gov/);
+  await expect(page.getByText("Condition not met").first()).toBeVisible();
+  await page.goto("/ipo-lockups");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Upcoming IPO lock-up expirations");
+  await expect(page.getByRole("link", { name: /SPCX/ }).first()).toBeVisible();
 });
 

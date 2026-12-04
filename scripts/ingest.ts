@@ -8,6 +8,7 @@ import { dbStats } from "@/jobs/db-stats";
 import { pruneAwards } from "@/jobs/prune-awards";
 import { weeklyDigest } from "@/jobs/weekly-digest";
 import { filingExcerpt } from "@/jobs/filing-excerpt";
+import { shareCounts } from "@/jobs/share-counts";
 import { edgarFilings } from "@/jobs/edgar-filings";
 import { federalRegister } from "@/jobs/federal-register";
 import { edgarCompanies } from "@/jobs/edgar-companies";
@@ -60,6 +61,7 @@ Jobs:
   sam-opportunities      SAM.gov contract award notices, last 7 days (needs SAM_API_KEY)
   federal-register       Federal Register rules/notices for configured programs
   edgar-filings          8-Ks (screened for contract language) and 10-K Exhibit 21 subsidiaries
+  share-counts           Shares outstanding history from SEC XBRL (weekly, Sundays)
   filing-excerpt <TICKERS> Read-only: offering filings, shares outstanding and prospectus excerpts
       --forms 424B4        prospectus form to excerpt   --terms "lock-up,..."  phrases to find
   weekly-digest          Free weekly email of the largest new awards to confirmed subscribers (Mondays)
@@ -185,6 +187,9 @@ async function main() {
       await withJobLock("mapping", () => rollupCompanies());
       await withJobLock("programs", () => rollupSummaries());
       await dbStats();
+      break;
+    case "share-counts":
+      await withJobLock("edgar", () => shareCounts({ limit }));
       break;
     case "filing-excerpt":
       // Read-only: e.g. filing-excerpt QNT,ANT --forms 424B4 --terms "lock-up,Class B"
