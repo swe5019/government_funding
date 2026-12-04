@@ -32,6 +32,10 @@ describe.skipIf(!url)("coverage and reconciliation (integration)", async () => {
     await matchTickers({ full: true, log: silent });
     await rollupCompanies({ log: silent });
     await tagPrograms({ log: silent });
+    // The transaction check starts at the first completed backfill month.
+    await q(`INSERT INTO "IngestionRun" (id, job, "chunkKey", params, status) VALUES
+             ('bf1', 'usaspending_backfill', 'contracts:2000-01', '{}', 'SUCCEEDED'),
+             ('bf2', 'usaspending_backfill', 'contracts:1999-12:partial:2000-01-01', '{}', 'SUCCEEDED')`);
   });
   afterAll(async () => {
     await prisma.$disconnect();
@@ -111,7 +115,7 @@ describe.skipIf(!url)("coverage and reconciliation (integration)", async () => {
   it("hand-checked recipient links become reviewed matches and update company totals", async () => {
     const [rec] = await q<{ id: string; uei: string }>(
       `SELECT r.id, r.uei FROM "Recipient" r WHERE r.uei IS NOT NULL
-         AND NOT EXISTS (SELECT 1 FROM "TickerMatch" tm WHERE tm."recipientId" = r.id AND tm."companyCik" IS NOT NULL) LIMIT 1`,
+         AND NOT EXISTS (SELECT 1 FROM "TickerMatch" tm WHERE tm."recipientId" = r.id AND tm."companyCik" IS NOT NULL) ORDER BY r.id LIMIT 1`,
     );
     expect(rec).toBeTruthy();
     const links = [

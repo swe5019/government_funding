@@ -41,4 +41,11 @@ export const recipientLinks: RecipientLink[] = [
     reason: "Dell Technologies sales subsidiary; USAspending's parent field (Francisco Partners) is wrong",
     verifiedAt: "2026-12-04",
   },
+  {
+    uei: "N1C5QLNPJLS4",
+    recipientName: "DELL FEDERAL SYSTEMS L.P",
+    ticker: "DELL",
+    reason: "Dell Technologies federal contracting entity (named in Dell's federal terms); parent field (Francisco Partners) is wrong",
+    verifiedAt: "2026-12-04",
+  },
 ];
