@@ -84,7 +84,7 @@ export const commitments: Commitment[] = [
     recipients: [
       { name: "Google (Alphabet)", ticker: "GOOGL", amountUsd: 200_000_000, detail: "Ceiling; agentic AI workflows" },
       { name: "OpenAI", ticker: null, amountUsd: 200_000_000, detail: "Ceiling" },
-      { name: "Anthropic", ticker: null, amountUsd: 200_000_000, detail: "Ceiling" },
+      { name: "Anthropic", ticker: "ANT", amountUsd: 200_000_000, detail: "Ceiling" },
       { name: "xAI", ticker: null, amountUsd: 200_000_000, detail: "Ceiling" },
     ],
   },

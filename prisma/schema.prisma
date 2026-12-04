@@ -105,12 +105,13 @@ model Company {
   createdAt       DateTime  @default(now()) @db.Timestamptz
   updatedAt       DateTime  @updatedAt @db.Timestamptz
 
-  aliases    CompanyAlias[]
-  matches    TickerMatch[]
-  monthly    CompanyAwardMonthly[]
-  prices     PriceBar[]
-  filings    SecFiling[]
-  watchItems WatchlistItem[]
+  aliases     CompanyAlias[]
+  matches     TickerMatch[]
+  monthly     CompanyAwardMonthly[]
+  prices      PriceBar[]
+  filings     SecFiling[]
+  shareCounts ShareCount[]
+  watchItems  WatchlistItem[]
 
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Company_name_trgm_idx")
   @@index([normalizedName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Company_normalizedName_trgm_idx")
@@ -244,9 +245,9 @@ model Award {
 model ProgramSummary {
   programSlug     String
   plan            String
-  total           Decimal  @db.Decimal(20, 2)
+  total           Decimal @db.Decimal(20, 2)
   publicCompanies Int
-  program         Program  @relation(fields: [programSlug], references: [slug], onDelete: Cascade)
+  program         Program @relation(fields: [programSlug], references: [slug], onDelete: Cascade)
 
   @@id([programSlug, plan])
 }
@@ -410,6 +411,23 @@ model SecFiling {
   company       Company  @relation(fields: [companyCik], references: [cik], onDelete: Cascade)
 
   @@index([companyCik, filedAt])
+  @@index([companyCik, form])
+}
+
+/// Shares outstanding as the company reported them to the SEC (XBRL), one row per as-of date.
+model ShareCount {
+  companyCik String
+  asOf       DateTime @db.Date
+  shares     BigInt
+  /// Filing that reported it (10-Q, 10-K, 424B4...)
+  form       String
+  accession  String
+  filedAt    DateTime @db.Date
+  /// dei:EntityCommonStockSharesOutstanding (cover page) or us-gaap:CommonStockSharesOutstanding
+  concept    String
+  company    Company  @relation(fields: [companyCik], references: [cik], onDelete: Cascade)
+
+  @@id([companyCik, asOf])
 }
 
 /// Federal Register documents tagged to a program (one row per document per program).

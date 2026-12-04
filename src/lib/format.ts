@@ -72,3 +72,12 @@ export function displayCompanyName(name: string): string {
     })
     .join(" ");
 }
+
+/** 6.4B, 797.6M, 42.9M, 6,292 (share counts, not dollars). */
+export function formatShares(n: number): string {
+  const abs = Math.abs(n);
+  const trim = (x: string) => (x.includes(".") ? x.replace(/\.?0+$/, "") : x);
+  if (abs >= 1e9) return `${trim((n / 1e9).toFixed(2))}B`;
+  if (abs >= 1e6) return `${trim((n / 1e6).toFixed(1))}M`;
+  return Math.round(n).toLocaleString("en-US");
+}

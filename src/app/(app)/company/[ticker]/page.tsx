@@ -12,6 +12,8 @@ import { getAnnouncements, getContractFilings } from "@/lib/announcements";
 import { getCommitments } from "@/lib/commitments";
 import { LastUpdated } from "@/components/last-updated";
 import { DigestSignup } from "@/components/digest-signup";
+import { DilutionSection } from "@/components/dilution-section";
+import { getLockup } from "@/lib/dilution";
 import { getCompanySnippet } from "@/lib/rankings";
 import { MatchBadge } from "@/components/match-badge";
 import { SourceLink } from "@/components/source-link";
@@ -161,6 +163,10 @@ async function Company({ params }: { params: PageProps<"/company/[ticker]">["par
 
       <Suspense fallback={<div className={`${card} h-72 animate-pulse`} />}>
         <PriceSection cik={company.cik} ticker={company.ticker} win={win} from={chartFrom} />
+      </Suspense>
+
+      <Suspense fallback={<div className={`${card} h-48 animate-pulse`} />}>
+        <DilutionSection cik={company.cik} ticker={company.ticker} lockup={getLockup([company.ticker, ...company.tickers])} />
       </Suspense>
 
       <div className="grid gap-8 lg:grid-cols-2">

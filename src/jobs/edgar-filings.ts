@@ -1,6 +1,7 @@
 import { normalizeName } from "@/lib/mapping/normalize";
 import { CONFIRMED_SQL } from "@/lib/mapping/sql";
 import { fetchSecText, fetchSubmissions, type Submissions } from "@/lib/sources/edgar/client";
+import { COMMITMENT_TICKERS, DILUTION_FORMS, FUNDED_COMPANY_SQL } from "@/lib/dilution";
 import { archiveBase, exhibit21Links, parseExhibit21, recentFilings, screenForGovernmentContract } from "@/lib/sources/edgar/filings";
 import { consoleLogger, jobPool, runChunk, type Logger } from "./runner";
 
@@ -14,6 +15,7 @@ const EIGHT_K_LOOKBACK_DAYS = 365;
 /** Only fresh 8-Ks get their document fetched and keyword-screened. */
 const SCREEN_DAYS = 30;
 const MAX_DOC_FETCHES_PER_RUN = 500;
+const OFFERING_LOOKBACK_DAYS = 730;
 
 const isoDaysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10);
 
@@ -27,8 +29,11 @@ export async function edgarFilings(opts: { log?: Logger; limit?: number; fetcher
   const log = opts.log ?? consoleLogger;
   const f = opts.fetchers ?? DEFAULT_FETCHERS;
   const { rows: companies } = await jobPool().query<{ cik: string }>(
-    `SELECT DISTINCT tm."companyCik" AS cik FROM "TickerMatch" tm WHERE ${CONFIRMED_SQL} ORDER BY 1 LIMIT $1`,
-    [opts.limit ?? 100_000],
+    `SELECT DISTINCT cik FROM (
+       SELECT tm."companyCik" AS cik FROM "TickerMatch" tm WHERE ${CONFIRMED_SQL}
+       UNION SELECT c.cik FROM "Company" c WHERE ${FUNDED_COMPANY_SQL("$2")}
+     ) x ORDER BY 1 LIMIT $1`,
+    [opts.limit ?? 100_000, COMMITMENT_TICKERS],
   );
   let aliasesChanged = 0;
 
@@ -57,6 +62,16 @@ export async function edgarFilings(opts: { log?: Logger; limit?: number; fetcher
               screen.matchedTerms,
             ]);
             stats.rowsUpserted++;
+          }
+
+          // Registration statements and prospectuses that can add shares (metadata only).
+          for (const o of recentFilings(sub, cik, [...DILUTION_FORMS], isoDaysAgo(OFFERING_LOOKBACK_DAYS))) {
+            const ins = await client.query(
+              `INSERT INTO "SecFiling" (accession, "companyCik", form, "filedAt", items, title, url, "matchedTerms")
+               VALUES ($1, $2, $3, $4::date, NULL, $5, $6, '{}') ON CONFLICT (accession) DO NOTHING`,
+              [o.accession, cik, o.form, o.filedAt, o.title, o.url],
+            );
+            stats.rowsUpserted += ins.rowCount ?? 0;
           }
 
           // Exhibit 21 from the latest 10-K, once per 10-K.
