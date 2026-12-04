@@ -96,7 +96,10 @@ export async function reconcile(
         const their = Number(theirs.total_obligation ?? NaN);
         if (Number.isFinite(their) && Math.abs(ours - their) > 1) {
           mismatch = true;
-          if (Math.abs(ours - their) > Math.abs(their) * 0.01) bigMismatches++;
+          if (Math.abs(ours - their) > Math.abs(their) * 0.01) {
+            bigMismatches++;
+            log.info(`award ${a.id} (${a.category}): ours ${ours}, USAspending ${their}`);
+          }
           await client.query(`UPDATE "Award" SET "totalObligated" = $2, "updatedAt" = now() WHERE id = $1`, [a.id, their]);
           await problem("award", a.id, "totalObligated", ours, their, "fixed");
         }
@@ -156,6 +159,26 @@ export async function reconcile(
          FROM t`,
         [since24],
       );
+
+      // Where Unclassified money comes from, and the public share of business money only
+      // (most $100M+ money goes to states, universities and nonprofits). Printed only.
+      const { rows: uncl } = await client.query<{ agency: string | null; category: string; total: string }>(
+        `SELECT a."awardingAgencyCode" AS agency, a.category::text AS category, SUM(t.obligation)::text AS total
+         FROM "AwardProgram" ap JOIN "Award" a ON a.id = ap."awardId" JOIN "AwardTransaction" t ON t."awardId" = a.id
+         WHERE ap."programSlug" = 'sector-unclassified' AND t."actionDate" >= $1::date AND t.obligation > 0
+         GROUP BY 1, 2 ORDER BY SUM(t.obligation) DESC LIMIT 15`,
+        [since24],
+      );
+      log.info("unclassified money by awarding agency and category (last 24 months):");
+      for (const u of uncl) log.info(`  agency ${u.agency ?? "-"} | ${u.category} | ${Math.round(Number(u.total) / 1e6)}M`);
+      const { rows: biz } = await client.query<{ share: string | null }>(
+        `SELECT (SUM(t.obligation) FILTER (WHERE EXISTS (SELECT 1 FROM "TickerMatch" tm WHERE tm."recipientId" = r.id AND ${CONFIRMED_SQL}))
+                 / NULLIF(SUM(t.obligation), 0))::text AS share
+         FROM "AwardTransaction" t JOIN "Award" a ON a.id = t."awardId" JOIN "Recipient" r ON r.id = a."recipientId"
+         WHERE t."actionDate" >= $1::date AND t.obligation > 0 AND r."recipientType" IN ('BUSINESS', 'UNKNOWN')`,
+        [since24],
+      );
+      log.info(`public share of money to businesses: ${biz[0]?.share}`);
 
       // 4. The largest recipients with no confirmed company link, for review (printed only).
       const { rows: unlinked } = await client.query<{ name: string; uei: string | null; parent: string | null; total: string; suggestion: string | null }>(

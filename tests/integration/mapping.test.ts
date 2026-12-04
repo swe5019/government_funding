@@ -145,4 +145,14 @@ describe.skipIf(!url)("ticker mapping (integration)", async () => {
     expect(await match("ZFN2JJXBLZT3")).toMatchObject({ status: "PENDING", companyCik: LMT, confidence: 0.97 });
     expect(await companyTotal(LMT, false)).toBeGreaterThan(0);
   });
+  it("links through the stated parent name when the parent UEI is missing, exact names only", async () => {
+    await addRecipient("PNAME0000001", "ORBITAL OPS GROUP LLC", 3_000_000);
+    await q(`UPDATE "Recipient" SET "parentName" = 'LOCKHEED MARTIN CORPORATION' WHERE id = 'PNAME0000001'`);
+    await addRecipient("PNAME0000002", "QUIET HOLDINGS LLC", 3_000_000);
+    await q(`UPDATE "Recipient" SET "parentName" = 'LOCKHEED MARTINEZ PARTNERS' WHERE id = 'PNAME0000002'`);
+    await run(true);
+    expect(await match("PNAME0000001")).toMatchObject({ companyCik: LMT, method: "UEI_PARENT_ROLLUP", confidence: 0.951 });
+    const fuzzy = await match("PNAME0000002");
+    expect(fuzzy === undefined || fuzzy.confidence < 0.85).toBe(true);
+  });
 });
