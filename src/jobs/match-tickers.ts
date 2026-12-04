@@ -160,9 +160,11 @@ export async function matchTickers(opts: { full?: boolean; log?: Logger } = {}) 
       const types = new Map(eligible.map((r) => [r.id, r.recipientType]));
       // Also look up each recipient's own parent name: USAspending often names the parent
       // ("NORTHROP GRUMMAN CORPORATION") when the parent UEI is missing or points elsewhere.
+      // Also each recipient's own name, which can be a subsidiary listed in the parent's Exhibit 21.
       const parentNames = new Map<string, string>(); // recipient id -> normalized parent name
       for (const r of eligible) if (r.parentName) parentNames.set(r.id, normalizeName(r.parentName));
-      const candidates = await findCandidates(client, [...new Set([...rootNames.values(), ...parentNames.values()])]);
+      const ownNames = new Map<string, string>(eligible.map((r) => [r.id, normalizeName(r.name)]));
+      const candidates = await findCandidates(client, [...new Set([...rootNames.values(), ...parentNames.values(), ...ownNames.values()])]);
       const decisions = new Map<string, MatchDecision>();
       for (const [rootId, name] of rootNames) {
         // A root that's also a recipient uses its own type; parent-only roots are assumed businesses.
@@ -191,23 +193,29 @@ export async function matchTickers(opts: { full?: boolean; log?: Logger } = {}) 
         }
         // Non-business recipients never match, even through a parent.
         if (r.recipientType !== "BUSINESS" && r.recipientType !== "UNKNOWN") continue;
-        let decision = decisions.get(root.id);
-        let best = decision?.best;
-        const parentName = parentNames.get(r.id);
-        if ((!best || best.score < mappingConfig.confidenceThreshold) && parentName && parentName !== rootNames.get(root.id)) {
-          const viaParent = decide(parentName, "BUSINESS", candidates.get(parentName) ?? []);
-          // Only an exact name or alias match on the stated parent is trusted.
-          if (viaParent.best && viaParent.best.method !== "FUZZY" && viaParent.best.score >= mappingConfig.confidenceThreshold) {
-            decision = viaParent;
-            best = { ...viaParent.best, reasons: [...viaParent.best.reasons, `via parent name "${r.parentName}"`] };
+        const decision = decisions.get(root.id);
+        const best = decision?.best;
+        if (!best || best.score < mappingConfig.confidenceThreshold) {
+          // Fall back to the stated parent name, then the recipient's own name. Only an exact
+          // name or alias match is trusted here.
+          const tries: { name: string | undefined; own: boolean; label: string }[] = [
+            { name: parentNames.get(r.id), own: false, label: `via parent name "${r.parentName}"` },
+            { name: ownNames.get(r.id), own: true, label: "via the recipient's own name" },
+          ];
+          const hit = tries
+            .filter((t) => t.name && t.name !== rootNames.get(root.id))
+            .map((t) => ({ ...t, d: decide(t.name!, r.recipientType, candidates.get(t.name!) ?? []) }))
+            .find((t) => t.d.best && t.d.best.method !== "FUZZY" && t.d.best.score >= mappingConfig.confidenceThreshold);
+          if (hit) {
+            const b = hit.d.best!;
             desired.push({
               recipientId: r.id,
-              companyCik: best.cik,
-              confidence: inheritedConfidence(best.score),
-              method: "UEI_PARENT_ROLLUP",
-              parentRecipientId: root.id,
+              companyCik: b.cik,
+              confidence: hit.own ? b.score : inheritedConfidence(b.score),
+              method: hit.own ? b.method : "UEI_PARENT_ROLLUP",
+              parentRecipientId: hit.own ? r.id : root.id,
               obligationAtStake: r.total,
-              evidence: { ...evidenceBase, normalizedName: parentName, candidates: decision.candidates, reasons: best.reasons },
+              evidence: { ...evidenceBase, normalizedName: hit.name, candidates: hit.d.candidates, reasons: [...b.reasons, hit.label] },
             });
             continue;
           }

@@ -136,3 +136,34 @@ export async function fetchAward(awardId: string): Promise<UsaAwardDetail | null
     throw err;
   }
 }
+
+/**
+ * Sum of an award's transaction obligations with action dates on or after `since` (YYYY-MM-DD),
+ * from POST /api/v2/transactions/ (newest first, paged). Null if the award isn't found.
+ */
+export async function fetchTransactionSum(awardId: string, since: string): Promise<number | null> {
+  let total = 0;
+  for (let page = 1; page <= 50; page++) {
+    let res: { results: { action_date: string; federal_action_obligation: number | null }[]; page_metadata?: { hasNext?: boolean } };
+    try {
+      res = await apiJson(`/api/v2/transactions/`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ award_id: awardId, page, limit: 5000, sort: "action_date", order: "desc" }),
+      });
+    } catch (err) {
+      if (err instanceof HttpError && (err.status === 404 || err.status === 422)) return null;
+      throw err;
+    }
+    let older = false;
+    for (const t of res.results) {
+      if (t.action_date < since) {
+        older = true;
+        break;
+      }
+      total += Number(t.federal_action_obligation ?? 0);
+    }
+    if (older || !res.page_metadata?.hasNext) break;
+  }
+  return Math.round(total * 100) / 100;
+}

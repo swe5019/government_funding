@@ -11,6 +11,10 @@ describe("normalizeName", () => {
     ["Raytheon Technologies Holdings, Inc", "RAYTHEON TECHNOLOGIES"],
     ["U.S. Steel Corp", "US STEEL"],
     ["Nestlé S.A.", "NESTLE"],
+    ["NORTHROP GRUMMAN CORP /DE/", "NORTHROP GRUMMAN"],
+    ["CACI INTERNATIONAL INC /DE/", "CACI INTERNATIONAL"],
+    ["ACME CORP /NEW/", "ACME"],
+    ["Widget Co \\MD\\", "WIDGET"],
   ])("%s -> %s", (input, expected) => {
     expect(normalizeName(input)).toBe(expected);
   });

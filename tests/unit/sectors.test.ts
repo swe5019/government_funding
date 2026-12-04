@@ -13,7 +13,7 @@ describe("sectors config", () => {
     for (const s of sectors.slice(0, -1)) {
       expect(s.kind).toBe("sector");
       expect(s.rules.everything).toBeFalsy();
-      expect((s.rules.naicsPrefixes?.length ?? 0) + (s.rules.assistanceFromAgencies?.length ?? 0)).toBeGreaterThan(0);
+      expect((s.rules.naicsPrefixes?.length ?? 0) + (s.rules.assistanceFromAgencies?.length ?? 0) + (s.rules.assistanceListings?.length ?? 0)).toBeGreaterThan(0);
       for (const n of s.rules.naicsPrefixes ?? []) expect(n).toMatch(/^\d{2,6}$/);
     }
   });
