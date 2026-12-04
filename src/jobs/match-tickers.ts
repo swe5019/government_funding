@@ -158,7 +158,11 @@ export async function matchTickers(opts: { full?: boolean; log?: Logger } = {}) 
       const rootNames = new Map<string, string>(); // root id -> normalized name
       for (const root of roots.values()) rootNames.set(root.id, normalizeName(root.name));
       const types = new Map(eligible.map((r) => [r.id, r.recipientType]));
-      const candidates = await findCandidates(client, [...new Set(rootNames.values())]);
+      // Also look up each recipient's own parent name: USAspending often names the parent
+      // ("NORTHROP GRUMMAN CORPORATION") when the parent UEI is missing or points elsewhere.
+      const parentNames = new Map<string, string>(); // recipient id -> normalized parent name
+      for (const r of eligible) if (r.parentName) parentNames.set(r.id, normalizeName(r.parentName));
+      const candidates = await findCandidates(client, [...new Set([...rootNames.values(), ...parentNames.values()])]);
       const decisions = new Map<string, MatchDecision>();
       for (const [rootId, name] of rootNames) {
         // A root that's also a recipient uses its own type; parent-only roots are assumed businesses.
@@ -187,9 +191,28 @@ export async function matchTickers(opts: { full?: boolean; log?: Logger } = {}) 
         }
         // Non-business recipients never match, even through a parent.
         if (r.recipientType !== "BUSINESS" && r.recipientType !== "UNKNOWN") continue;
-        const decision = decisions.get(root.id);
-        const best = decision?.best;
-        if (!best) continue;
+        let decision = decisions.get(root.id);
+        let best = decision?.best;
+        const parentName = parentNames.get(r.id);
+        if ((!best || best.score < mappingConfig.confidenceThreshold) && parentName && parentName !== rootNames.get(root.id)) {
+          const viaParent = decide(parentName, "BUSINESS", candidates.get(parentName) ?? []);
+          // Only an exact name or alias match on the stated parent is trusted.
+          if (viaParent.best && viaParent.best.method !== "FUZZY" && viaParent.best.score >= mappingConfig.confidenceThreshold) {
+            decision = viaParent;
+            best = { ...viaParent.best, reasons: [...viaParent.best.reasons, `via parent name "${r.parentName}"`] };
+            desired.push({
+              recipientId: r.id,
+              companyCik: best.cik,
+              confidence: inheritedConfidence(best.score),
+              method: "UEI_PARENT_ROLLUP",
+              parentRecipientId: root.id,
+              obligationAtStake: r.total,
+              evidence: { ...evidenceBase, normalizedName: parentName, candidates: decision.candidates, reasons: best.reasons },
+            });
+            continue;
+          }
+        }
+        if (!best || !decision) continue;
         desired.push({
           recipientId: r.id,
           companyCik: best.cik,

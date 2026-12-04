@@ -19,4 +19,26 @@ export interface RecipientLink {
   verifiedAt: string;
 }
 
-export const recipientLinks: RecipientLink[] = [];
+export const recipientLinks: RecipientLink[] = [
+  {
+    uei: "XMUZGJN98231",
+    recipientName: "OPTUM PUBLIC SECTOR SOLUTIONS, INC.",
+    ticker: "UNH",
+    reason: "UnitedHealth Group (Optum) unit; VA names it part of UnitedHealth Group in the Community Care Network award",
+    verifiedAt: "2026-12-04",
+  },
+  {
+    uei: "ZE6ZM6NKSV43",
+    recipientName: "HUMANA GOVERNMENT BUSINESS INC",
+    ticker: "HUM",
+    reason: "Humana Inc. subsidiary (Humana Military) holding the TRICARE East managed care contracts",
+    verifiedAt: "2026-12-04",
+  },
+  {
+    uei: "HJLSY7RZV8X6",
+    recipientName: "DELL MARKETING L.P.",
+    ticker: "DELL",
+    reason: "Dell Technologies sales subsidiary; USAspending's parent field (Francisco Partners) is wrong",
+    verifiedAt: "2026-12-04",
+  },
+];
