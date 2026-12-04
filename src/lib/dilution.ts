@@ -1,3 +1,4 @@
+import { commitments } from "@/config/commitments";
 import { lockups, type Lockup } from "@/config/lockups";
 import { prisma } from "@/lib/db";
 
@@ -85,9 +86,45 @@ export function scheduleFor(lockup: Lockup, today: string): ScheduledRelease[] {
   return out;
 }
 
-/** Upcoming dated releases across all companies, soonest first (for the lock-up calendar). */
-export function upcomingReleases(today: string) {
+/** Tickers named in announced federal deals (src/config/commitments.ts). */
+export const COMMITMENT_TICKERS: string[] = [
+  ...new Set(commitments.filter((c) => c.stage !== "awarded").flatMap((c) => c.recipients.map((r) => r.ticker).filter((t): t is string => !!t))),
+];
+
+/**
+ * SQL for "this company gets federal money": award obligations linked to it, or it's named in
+ * an announced federal deal. `$n` must be the commitment tickers (text[]); `c` aliases "Company".
+ * The dilution tracker only covers these companies.
+ */
+export const FUNDED_COMPANY_SQL = (tickersParam: string) => `(
+  EXISTS (SELECT 1 FROM "CompanyAwardMonthly" m WHERE m."companyCik" = c.cik AND m."agencyCode" = 'ALL'
+          AND m.category = 'ALL' AND m.obligated <> 0)
+  OR c.ticker = ANY(${tickersParam}::text[]) OR c.tickers && ${tickersParam}::text[])`;
+
+export async function hasGovernmentFunding(cik: string): Promise<boolean> {
+  const rows = await prisma.$queryRawUnsafe<{ ok: boolean }[]>(
+    `SELECT ${FUNDED_COMPANY_SQL("$2")} AS ok FROM "Company" c WHERE c.cik = $1`,
+    cik,
+    COMMITMENT_TICKERS,
+  );
+  return rows[0]?.ok ?? false;
+}
+
+/** Lock-up companies that get federal money (by ticker). */
+export async function fundedLockupTickers(): Promise<Set<string>> {
+  const rows = await prisma.$queryRawUnsafe<{ ticker: string; tickers: string[] }[]>(
+    `SELECT c.ticker, c.tickers FROM "Company" c
+     WHERE (c.ticker = ANY($1::text[]) OR c.tickers && $1::text[]) AND ${FUNDED_COMPANY_SQL("$2")}`,
+    lockups.map((l) => l.ticker),
+    COMMITMENT_TICKERS,
+  );
+  return new Set(rows.flatMap((r) => [r.ticker, ...r.tickers]));
+}
+
+/** Upcoming dated releases across the given companies, soonest first (for the lock-up calendar). */
+export function upcomingReleases(today: string, onlyTickers?: Set<string>) {
   return lockups
+    .filter((l) => !onlyTickers || onlyTickers.has(l.ticker))
     .flatMap((l) => scheduleFor(l, today).map((r) => ({ lockup: l, ...r })))
     .filter((r) => r.status === "next" || r.status === "upcoming" || r.status === "pending")
     .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999") || a.index - b.index);

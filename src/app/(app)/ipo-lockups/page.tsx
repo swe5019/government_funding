@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { DigestSignup } from "@/components/digest-signup";
 import { lockups } from "@/config/lockups";
-import { upcomingReleases } from "@/lib/dilution";
+import { fundedLockupTickers, upcomingReleases } from "@/lib/dilution";
 import { formatDate, formatShares } from "@/lib/format";
 
 const title = "Upcoming IPO lock-up expirations";
@@ -24,7 +24,7 @@ export default function IpoLockupsPage() {
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Upcoming IPO lock-up expirations</h1>
         <p className="max-w-3xl text-sm text-muted">
-          After an IPO, insiders and early investors agree not to sell for a period, often released in steps. These dates and
+          For recently listed companies that receive federal contracts, grants or announced federal deals. After an IPO, insiders and early investors agree not to sell for a period, often released in steps. These dates and
           &ldquo;up to&rdquo; share amounts come from each company&rsquo;s final prospectus on SEC EDGAR; actual sales can be
           lower, and underwriters can release shares early. Releases tied to earnings show a date once the results date is
           known.
@@ -41,7 +41,8 @@ export default function IpoLockupsPage() {
 
 async function Calendar() {
   await connection();
-  const rows = upcomingReleases(new Date().toISOString().slice(0, 10));
+  const funded = await fundedLockupTickers();
+  const rows = upcomingReleases(new Date().toISOString().slice(0, 10), funded);
   return (
     <>
       <div className="overflow-x-auto rounded-md border border-line bg-surface" tabIndex={0} role="region" aria-label="Upcoming lock-up releases">
@@ -83,7 +84,8 @@ async function Calendar() {
         </table>
       </div>
       <p className="text-xs text-muted">
-        Companies tracked: {lockups.map((l) => l.ticker).join(", ")}. Prospectus links are on each company page.
+        Companies tracked: {lockups.filter((l) => funded.has(l.ticker)).map((l) => l.ticker).join(", ") || "none yet"}. Only
+        companies that receive federal money are listed. Prospectus links are on each company page.
       </p>
     </>
   );

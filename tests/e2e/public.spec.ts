@@ -187,3 +187,9 @@ test("IPO lock-up schedule on the company page and the lock-up calendar", async 
   await expect(page.getByRole("link", { name: /SPCX/ }).first()).toBeVisible();
 });
 
+test("companies without federal money don't show the dilution tracker", async ({ page }) => {
+  await page.goto("/company/NOFED");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("NOFED");
+  await expect(page.getByRole("heading", { name: "Shares outstanding and dilution" })).toHaveCount(0);
+});
+

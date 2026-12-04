@@ -14,16 +14,20 @@ describe.skipIf(!url)("share counts (integration)", async () => {
   const q = (sql: string, params: unknown[] = []) => jobPool().query(sql, params);
 
   beforeAll(async () => {
-    await q(`TRUNCATE "ShareCount", "TickerMatch", "Company" CASCADE`);
+    await q(`TRUNCATE "ShareCount", "TickerMatch", "CompanyAwardMonthly", "Company" CASCADE`);
     await q(`INSERT INTO "Company" (cik, ticker, tickers, name, "isMajorExchange", "updatedAt")
-             VALUES ('0001181412', 'SPCX', '{SPCX}', 'SpaceX', true, now()), ('0000000009', 'NOPE', '{NOPE}', 'Other', true, now())`);
+             VALUES ('0001181412', 'SPCX', '{SPCX}', 'SpaceX', true, now()), ('0000000009', 'NOPE', '{NOPE}', 'Other', true, now()),
+                    ('0002110105', 'QNT', '{QNT}', 'Quantinuum', true, now())`);
+    // SPCX has award money; QNT is named in an announced federal deal; NOPE has neither.
+    await q(`INSERT INTO "CompanyAwardMonthly" ("companyCik", view, month, "agencyCode", category, "includesPossible", obligated, "txCount")
+             VALUES ('0001181412', 'DELAYED', '2026-01-01', 'ALL', 'ALL', false, 250000000, 1)`);
   });
   afterAll(async () => {
     await prisma.$disconnect();
     await closeJobPool();
   });
 
-  it("loads lock-up companies' history, keeps the newest filing per date, and survives a failing company", async () => {
+  it("loads funded companies' history, keeps the newest filing per date, and survives a failing company", async () => {
     const calls: string[] = [];
     const fetch = async (cik: string) => {
       calls.push(cik);
@@ -33,7 +37,7 @@ describe.skipIf(!url)("share counts (integration)", async () => {
       ];
     };
     await shareCounts({ log: silent, fetch });
-    expect(calls).toEqual(["0001181412"]); // only companies with award links or a lock-up entry
+    expect(calls.sort()).toEqual(["0001181412", "0002110105"]); // only companies with federal money
     await shareCounts({
       log: silent,
       fetch: async () => [{ asOf: "2026-08-01", shares: 13_200_000_000, form: "10-Q/A", filedAt: "2026-09-01", accession: "a2", concept: "dei:x" }],

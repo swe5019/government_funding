@@ -48,8 +48,14 @@ async function main() {
   }
   await q(`INSERT INTO "SecFiling" (accession, "companyCik", form, "filedAt", url, "matchedTerms")
            VALUES ('e2e-s8', $1, 'S-8', now()::date, 'https://www.sec.gov/Archives/edgar/data/936468/e2e-s8.htm', '{}')`, [LMT]);
+  // SPCX with federal award money (shows the tracker); NOFED has a lock-up-style setup but no federal money.
   await q(`INSERT INTO "Company" (cik, ticker, tickers, name, "isMajorExchange", "updatedAt")
-           VALUES ('0001181412', 'SPCX', '{SPCX}', 'Space Exploration Technologies Corp.', true, now())`);
+           VALUES ('0001181412', 'SPCX', '{SPCX}', 'Space Exploration Technologies Corp.', true, now()),
+                  ('0000000077', 'NOFED', '{NOFED}', 'No Federal Money Inc.', true, now())`);
+  await q(`INSERT INTO "CompanyAwardMonthly" ("companyCik", view, month, "agencyCode", category, "includesPossible", obligated, "txCount")
+           VALUES ('0001181412', 'DELAYED', '2026-01-01', 'ALL', 'ALL', false, 250000000, 1)`);
+  await q(`INSERT INTO "ShareCount" ("companyCik", "asOf", shares, form, accession, "filedAt", concept)
+           VALUES ('0000000077', '2026-07-01', 1000000, '10-Q', 'e2e-nofed', '2026-07-01', 'dei:EntityCommonStockSharesOutstanding')`);
 
   const expires = new Date(Date.now() + 86_400_000);
   for (const u of Object.values(E2E_USERS)) {

@@ -3,6 +3,7 @@ import {
   dilutionFormLabel,
   getDilutionFilings,
   getShareHistory,
+  hasGovernmentFunding,
   scheduleFor,
   shareChange,
   type ReleaseStatus,
@@ -21,6 +22,8 @@ const today = () => new Date().toISOString().slice(0, 10);
  * links to filings only.
  */
 export async function DilutionSection({ cik, ticker, lockup }: { cik: string; ticker: string; lockup: Lockup | null }) {
+  // Only companies that get federal money (award data or an announced federal deal).
+  if (!(await hasGovernmentFunding(cik))) return null;
   const [history, filings] = await Promise.all([getShareHistory(cik), getDilutionFilings(cik)]);
   if (!history.length && !filings.length && !lockup) return null;
   const y1 = shareChange(history, 1);

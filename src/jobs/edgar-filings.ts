@@ -1,8 +1,7 @@
 import { normalizeName } from "@/lib/mapping/normalize";
 import { CONFIRMED_SQL } from "@/lib/mapping/sql";
 import { fetchSecText, fetchSubmissions, type Submissions } from "@/lib/sources/edgar/client";
-import { lockups } from "@/config/lockups";
-import { DILUTION_FORMS } from "@/lib/dilution";
+import { COMMITMENT_TICKERS, DILUTION_FORMS, FUNDED_COMPANY_SQL } from "@/lib/dilution";
 import { archiveBase, exhibit21Links, parseExhibit21, recentFilings, screenForGovernmentContract } from "@/lib/sources/edgar/filings";
 import { consoleLogger, jobPool, runChunk, type Logger } from "./runner";
 
@@ -32,9 +31,9 @@ export async function edgarFilings(opts: { log?: Logger; limit?: number; fetcher
   const { rows: companies } = await jobPool().query<{ cik: string }>(
     `SELECT DISTINCT cik FROM (
        SELECT tm."companyCik" AS cik FROM "TickerMatch" tm WHERE ${CONFIRMED_SQL}
-       UNION SELECT cik FROM "Company" WHERE ticker = ANY($2::text[]) OR tickers && $2::text[]
+       UNION SELECT c.cik FROM "Company" c WHERE ${FUNDED_COMPANY_SQL("$2")}
      ) x ORDER BY 1 LIMIT $1`,
-    [opts.limit ?? 100_000, lockups.map((l) => l.ticker)],
+    [opts.limit ?? 100_000, COMMITMENT_TICKERS],
   );
   let aliasesChanged = 0;
 
