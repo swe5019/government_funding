@@ -18,7 +18,7 @@ export async function filingExcerpt(opts: {
 }) {
   const log = opts.log ?? consoleLogger;
   const forms = opts.forms ?? ["424B4"];
-  const terms = opts.terms ?? ["lock-up", "lockup", "shares of our common stock outstanding", "Class A common stock outstanding"];
+  const terms = (opts.terms ?? ["lock-up", "lockup", "shares of our common stock outstanding", "Class A common stock outstanding"]).map((t) => t.replace(/_/g, " "));
   const window = opts.window ?? 700;
   const maxHits = opts.maxHits ?? 40;
   const companies = parseTickersFile(await fetchTickersFile());

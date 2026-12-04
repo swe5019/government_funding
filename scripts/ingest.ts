@@ -85,6 +85,7 @@ async function main() {
       "min-award": { type: "string" },
       forms: { type: "string" },
       terms: { type: "string" },
+      window: { type: "string" },
       help: { type: "boolean" },
     },
   });
@@ -191,7 +192,8 @@ async function main() {
       await filingExcerpt({
         tickers: arg.split(","),
         forms: values.forms ? String(values.forms).split(",") : undefined,
-        terms: values.terms ? String(values.terms).split(",") : undefined,
+        terms: values.terms ? String(values.terms).split(",") : undefined, // "_" stands for a space
+        window: values.window ? Number(values.window) : undefined,
       });
       break;
     case "weekly-digest":
