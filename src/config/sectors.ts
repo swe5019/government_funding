@@ -23,19 +23,44 @@ const AG = {
   LABOR: "1601",
   EPA: "068",
   INTERIOR: "014",
+  DOD: "097",
+  NASA: "080",
+  FCC: "027",
+  SSA: "028",
+  PBGC: "1602",
+  STATE: "019",
+  USAID: "072",
+  MCC: "524",
+  USAGM: "514",
 } as const;
 
+/** Commerce's Broadband Equity, Access, and Deployment (BEAD) program. */
+const BEAD_LISTING = "11.035";
+
 const SRC = "https://www.census.gov/naics/";
-const how = (text: string) =>
-  `${text} Classified by the award's NAICS industry code${text.includes("grants") ? "; grants by awarding agency" : ""}. Every award on the site is in exactly one sector.`;
+/** Description plus how the sector is assigned, from its rules. */
+function how(text: string, rules: ProgramConfig["rules"]): string {
+  const byNaics = !!rules.naicsPrefixes?.length;
+  const byAgency = !!(rules.assistanceFromAgencies?.length || rules.assistanceListings?.length);
+  const basis =
+    byNaics && byAgency
+      ? "Contracts are classified by their NAICS industry code; grants and other assistance by awarding agency or program."
+      : byNaics
+        ? "Classified by the award's NAICS industry code."
+        : byAgency
+          ? "Grants and other assistance, classified by awarding agency or program."
+          : "Every award not placed in another sector.";
+  return `${text} ${basis} Every award on the site is in exactly one sector.`;
+}
 
 function sector(slug: string, name: string, description: string, rules: ProgramConfig["rules"]): ProgramConfig {
-  return { slug: `sector-${slug}`, kind: "sector", name, description: how(description), sourceUrl: SRC, rules };
+  return { slug: `sector-${slug}`, kind: "sector", name, description: how(description, rules), sourceUrl: SRC, rules };
 }
 
 export const sectors: ProgramConfig[] = [
-  sector("aerospace-defense", "Aerospace & defense manufacturing", "Aircraft, missiles, space vehicles, ships, military vehicles and ammunition.", {
+  sector("aerospace-defense", "Aerospace & defense", "Aircraft, missiles, space vehicles, ships, military vehicles and ammunition, and grants from the Defense Department.", {
     naicsPrefixes: ["3364", "3366", "336992", "332992", "332993", "332994", "332995"],
+    assistanceFromAgencies: [AG.DOD],
   }),
   sector("electronics-semiconductors", "Electronics & semiconductors", "Computers, communications equipment, semiconductors, navigation and electronic instruments.", {
     naicsPrefixes: ["334"],
@@ -51,7 +76,11 @@ export const sectors: ProgramConfig[] = [
   sector("it-software", "IT services & software", "Computer systems design and integration, software, data processing and hosting.", {
     naicsPrefixes: ["5415", "5112", "5132", "518", "519"],
   }),
-  sector("telecom-media", "Telecom & media", "Telecommunications, broadcasting, publishing.", { naicsPrefixes: ["51"] }),
+  sector("telecom-media", "Telecom & media", "Telecommunications, broadcasting, publishing, and broadband grants (FCC programs and Commerce's BEAD program).", {
+    naicsPrefixes: ["51"],
+    assistanceFromAgencies: [AG.FCC],
+    assistanceListings: [BEAD_LISTING],
+  }),
   sector("professional-services", "Professional, scientific & engineering services", "Engineering, R&D, consulting, legal, accounting and other professional services.", {
     naicsPrefixes: ["54"],
   }),
@@ -79,9 +108,9 @@ export const sectors: ProgramConfig[] = [
     naicsPrefixes: ["53"],
     assistanceFromAgencies: [AG.HUD],
   }),
-  sector("education-research", "Education & research", "Schools, universities and training, and grants from the Department of Education, NSF and the Department of Labor.", {
+  sector("education-research", "Education & research", "Schools, universities and training, and grants from the Department of Education, NSF, NASA and the Department of Labor.", {
     naicsPrefixes: ["61"],
-    assistanceFromAgencies: [AG.ED, AG.NSF, AG.LABOR],
+    assistanceFromAgencies: [AG.ED, AG.NSF, AG.NASA, AG.LABOR],
   }),
   sector("agriculture", "Agriculture & food", "Farming, forestry and fishing, and USDA grants.", {
     naicsPrefixes: ["11"],
@@ -93,6 +122,12 @@ export const sectors: ProgramConfig[] = [
   }),
   sector("natural-resources", "Land & natural resources", "Grants from the Department of the Interior.", { assistanceFromAgencies: [AG.INTERIOR] }),
   sector("other-services", "Other services", "Hospitality, food service, repair, recreation and other services.", { naicsPrefixes: ["55", "71", "72", "81"] }),
+  sector("social-benefits", "Social Security & pensions", "Benefit payments from the Social Security Administration and the Pension Benefit Guaranty Corporation (reported as aggregate payments, not to companies).", {
+    assistanceFromAgencies: [AG.SSA, AG.PBGC],
+  }),
+  sector("international", "International affairs & aid", "Foreign assistance from the State Department, USAID, the Millennium Challenge Corporation and the U.S. Agency for Global Media.", {
+    assistanceFromAgencies: [AG.STATE, AG.USAID, AG.MCC, AG.USAGM],
+  }),
   sector("unclassified", "Unclassified", "Awards with no industry code whose agency doesn't map to a sector (mostly grants from agencies with mixed purposes).", {
     everything: true,
   }),

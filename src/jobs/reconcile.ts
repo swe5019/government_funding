@@ -1,4 +1,4 @@
-import { fetchAward, type UsaAwardDetail } from "@/lib/sources/usaspending/client";
+import { fetchAward, fetchTransactionSum, type UsaAwardDetail } from "@/lib/sources/usaspending/client";
 import { CONFIRMED_SQL } from "@/lib/mapping/sql";
 import { consoleLogger, runChunk, type Logger } from "./runner";
 
@@ -40,10 +40,18 @@ export interface ReconcileResult {
 }
 
 export async function reconcile(
-  opts: { log?: Logger; fetch?: (id: string) => Promise<UsaAwardDetail | null>; now?: Date; sample?: { top: number; random: number } } = {},
+  opts: {
+    log?: Logger;
+    fetch?: (id: string) => Promise<UsaAwardDetail | null>;
+    /** Sum of an award's transaction obligations since a date, per USAspending (null: not found). */
+    fetchTransactions?: (id: string, since: string) => Promise<number | null>;
+    now?: Date;
+    sample?: { top: number; random: number };
+  } = {},
 ): Promise<ReconcileResult> {
   const log = opts.log ?? consoleLogger;
   const fetchOne = opts.fetch ?? fetchAward;
+  const fetchTx = opts.fetchTransactions ?? fetchTransactionSum;
   const now = opts.now ?? new Date();
   const sample = opts.sample ?? { top: TOP_AWARDS, random: RANDOM_AWARDS };
   let result = null as ReconcileResult | null;
@@ -77,6 +85,10 @@ export async function reconcile(
       );
       let awardMismatches = 0;
       let bigMismatches = 0;
+      let txMismatches = 0;
+      // Transactions are compared over the history we load (company totals are built from them).
+      const { rows: first } = await client.query<{ since: string | null }>(`SELECT MIN("actionDate")::text AS since FROM "AwardTransaction"`);
+      const since = first[0]?.since ?? null;
       for (const a of awards) {
         stats.rowsRead++;
         let theirs: UsaAwardDetail | null;
@@ -117,6 +129,24 @@ export async function reconcile(
         if (a.naics && theirNaics && a.naics !== theirNaics) {
           mismatch = true;
           await problem("award", a.id, "naics", a.naics, theirNaics, "mismatch");
+        }
+        if (since) {
+          try {
+            const theirTx = await fetchTx(a.id, since);
+            const { rows: tx } = await client.query<{ sum: string | null }>(
+              `SELECT SUM(obligation)::text AS sum FROM "AwardTransaction" WHERE "awardId" = $1 AND "actionDate" >= $2::date`,
+              [a.id, since],
+            );
+            const ourTx = Number(tx[0]?.sum ?? 0);
+            if (theirTx !== null && Math.abs(ourTx - theirTx) > Math.max(1, Math.abs(theirTx) * 0.01)) {
+              mismatch = true;
+              txMismatches++;
+              log.info(`award ${a.id} transactions since ${since}: ours ${ourTx}, USAspending ${theirTx}`);
+              await problem("award", a.id, "transactionsSince", ourTx, theirTx, "mismatch");
+            }
+          } catch (err) {
+            log.error(`award ${a.id} transactions: ${err instanceof Error ? err.message : err}`);
+          }
         }
         if (mismatch) awardMismatches++;
       }
@@ -204,10 +234,12 @@ export async function reconcile(
       stats.rowsUpserted = awardMismatches + companyMismatches;
       result = { runId, awardsChecked: awards.length, awardMismatches, companiesChecked: companies.length, companyMismatches };
       log.info(
-        `reconcile: ${awards.length} awards checked, ${awardMismatches} differed (${bigMismatches} by >1%); ` +
+        `reconcile: ${awards.length} awards checked, ${awardMismatches} differed (${bigMismatches} totals by >1%, ${txMismatches} transaction sums by >1%); ` +
           `${companies.length} company totals checked, ${companyMismatches} differed; public share ${cov[0]?.public_share}, unclassified ${cov[0]?.unclassified_share}`,
       );
-      if (awards.length && bigMismatches / awards.length > 0.01) failure = `${bigMismatches} of ${awards.length} sampled awards differ from USAspending by more than 1%`;
+      if (awards.length && bigMismatches / awards.length > 0.01) failure = `${bigMismatches} of ${awards.length} sampled award totals differ from USAspending by more than 1%`;
+      if (awards.length && txMismatches / awards.length > 0.01)
+        failure = `${failure ? failure + "; " : ""}${txMismatches} of ${awards.length} sampled awards' transactions differ from USAspending by more than 1%`;
       if (companyMismatches) failure = `${failure ? failure + "; " : ""}${companyMismatches} company totals don't match their transactions`;
     },
   );

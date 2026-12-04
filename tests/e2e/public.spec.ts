@@ -97,7 +97,7 @@ test("programs page groups sector themes and links every federal grant program",
   await page.goto("/programs");
   await expect(page.getByRole("heading", { name: "Investing themes" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Industry sectors" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Aerospace & defense manufacturing" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Aerospace & defense", exact: true })).toBeVisible();
   for (const name of ["Space", "Artificial intelligence", "Health & biotech", "Cannabis", "Nuclear energy"]) {
     await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
   }

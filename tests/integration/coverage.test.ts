@@ -70,6 +70,8 @@ describe.skipIf(!url)("coverage and reconciliation (integration)", async () => {
         const a = awards.find((x) => x.id === id)!;
         return { total_obligation: id === stale.id ? Number(a.total) + 5_000_000 : Number(a.total) };
       },
+      fetchTransactions: async (id, since) =>
+        Number((await q<{ s: string | null }>(`SELECT COALESCE(SUM(obligation), 0)::text AS s FROM "AwardTransaction" WHERE "awardId" = $1 AND "actionDate" >= $2::date`, [id, since]))[0].s),
     }).catch((e: Error) => e);
     // One award in a small sample differs by >1%, so the run is recorded and then reported as a failure.
     expect(result).toBeInstanceOf(Error);
@@ -86,8 +88,24 @@ describe.skipIf(!url)("coverage and reconciliation (integration)", async () => {
       log: silent,
       sample: { top: 1000, random: 0 },
       fetch: async (id) => ({ total_obligation: Number((await q<{ total: string }>(`SELECT "totalObligated"::text AS total FROM "Award" WHERE id = $1`, [id]))[0].total) }),
+      fetchTransactions: async (id, since) =>
+        Number((await q<{ s: string | null }>(`SELECT COALESCE(SUM(obligation), 0)::text AS s FROM "AwardTransaction" WHERE "awardId" = $1 AND "actionDate" >= $2::date`, [id, since]))[0].s),
     });
     expect(clean.awardMismatches).toBe(0);
+
+    // Transactions USAspending no longer has (deleted or corrected upstream) are flagged, not fixed.
+    const drift = await reconcile({
+      log: silent,
+      sample: { top: 1000, random: 0 },
+      fetch: async (id) => ({ total_obligation: Number((await q<{ total: string }>(`SELECT "totalObligated"::text AS total FROM "Award" WHERE id = $1`, [id]))[0].total) }),
+      fetchTransactions: async (id, since) => {
+        const [{ s }] = await q<{ s: string }>(`SELECT COALESCE(SUM(obligation), 0)::text AS s FROM "AwardTransaction" WHERE "awardId" = $1 AND "actionDate" >= $2::date`, [id, since]);
+        return id === stale.id ? Number(s) / 2 : Number(s);
+      },
+    }).catch((e: Error) => e);
+    expect(drift).toBeInstanceOf(Error);
+    const driftRun = await prisma.dataQualityRun.findFirstOrThrow({ orderBy: { startedAt: "desc" }, include: { checks: true } });
+    expect(driftRun.checks).toEqual([expect.objectContaining({ item: stale.id, field: "transactionsSince", status: "mismatch" })]);
   });
 
   it("hand-checked recipient links become reviewed matches and update company totals", async () => {

@@ -33,6 +33,9 @@ const STOP_TOKENS = new Set([
 export function normalizeName(raw: string): string {
   const cleaned = raw
     .toUpperCase()
+    // SEC names carry a state-of-incorporation or re-registration tag: "NORTHROP GRUMMAN CORP /DE/",
+    // "CACI INTERNATIONAL INC /DE/", "ACME CORP /NEW/". Drop it so the legal form strips too.
+    .replace(/(\s*[/\\]\s*[A-Z]{2,5}\s*[/\\]?\s*)+$/, "")
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/&/g, " AND ")
