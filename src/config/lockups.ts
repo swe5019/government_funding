@@ -26,6 +26,35 @@ export interface LockupRelease {
   conditionMet?: boolean;
 }
 
+export interface LockupHolder {
+  name: string;
+  detail?: string;
+  /** e.g. "Class B (paired with Common Units)" */
+  instrument: string;
+  shares: number;
+  /** Combined voting power after the IPO, as the prospectus states (percent). */
+  votingPctAfter?: number;
+  /** "locked": covered by the lock-up per the prospectus; "free": tradeable; "unknown": not itemized. */
+  lockup: "locked" | "free" | "unknown";
+}
+
+/** A dated event other than a lock-up release (pricing, option window, pending issuance). */
+export interface LockupMilestone {
+  date: string;
+  title: string;
+  detail: string;
+  kind: "issuance" | "option" | "pending" | "info";
+  shares?: number | null;
+  source?: { label: string; url: string };
+}
+
+/** A factual note shown as a card (no forecasts or opinions). */
+export interface LockupFact {
+  label: string;
+  title: string;
+  body: string;
+}
+
 export interface Lockup {
   ticker: string;
   company: string;
@@ -47,6 +76,12 @@ export interface Lockup {
   earlyRelease: string;
   verifiedAt: string;
   releases: LockupRelease[];
+  /** Principal holders from the prospectus's beneficial ownership table, largest first. */
+  holders?: LockupHolder[];
+  /** Plain-language explanation of an unusual share structure (e.g. Up-C). */
+  structure?: { title: string; paragraphs: string[] };
+  milestones?: LockupMilestone[];
+  facts?: LockupFact[];
 }
 
 export const lockups: Lockup[] = [
@@ -72,6 +107,32 @@ export const lockups: Lockup[] = [
         shares: null,
         holders: "Directors, executive officers and holders of 1% or more of the shares (the prospectus gives no single share count)",
       },
+    ],
+    holders: [
+      { name: "Honeywell entities", detail: "95,998,655 held by Honeywell International Inc. and 28,630,074 by Honeywell Holdings International Inc.", instrument: "Class B (paired with Common Units)", shares: 124_628_729, votingPctAfter: 47.8, lockup: "locked" },
+      { name: "Entities affiliated with Cambridge Quantum", detail: "Includes 531,720 held by CQ Invest I LLC", instrument: "Class B (paired with Common Units)", shares: 82_884_823, votingPctAfter: 31.8, lockup: "locked" },
+      { name: "Other Class B holders", detail: "Not itemized; locked if they hold 1% or more of the shares", instrument: "Class B (paired with Common Units)", shares: 20_594_290, lockup: "unknown" },
+      { name: "IPO buyers", detail: "Class A shares sold in the IPO; tradeable from the first trading day", instrument: "Class A", shares: 28_000_000, lockup: "free" },
+      { name: "Other Class A holders", detail: "Includes shares issued for assumed restricted share awards; not itemized", instrument: "Class A", shares: 3_820_334, lockup: "unknown" },
+      { name: "Dr. Rajeeb Hazra (CEO)", detail: "All directors and executive officers as a group hold the same 1,042,561 shares", instrument: "Class A", shares: 1_042_561, votingPctAfter: 0.4, lockup: "locked" },
+    ],
+    structure: {
+      title: "Up-C structure: why Class B matters",
+      paragraphs: [
+        "Quantinuum uses an \"Up-C\" structure. The listed company, Quantinuum Inc., owns part of the operating company, Quantinuum Holdings LLC, and pre-IPO owners hold the rest as Common Units, each paired with one share of Class B stock. Class B shares carry one vote each but no economic rights (no dividends).",
+        "To sell in the market, a Common Unit holder has Quantinuum Holdings redeem the units for Class A shares one-for-one (or, at the company's election, for cash from a share sale); the matching Class B shares are cancelled. So locked Class B holdings become tradeable Class A shares only through that exchange, which the lock-up blocked until it ended.",
+      ],
+    },
+    milestones: [
+      { date: "2026-05-21", title: "CHIPS Act letter of intent", detail: "Non-binding letter of intent with the Department of Commerce for an award of up to $100M, paid in installments. Under its terms Quantinuum would issue equity securities to the Department of Commerce on the award date in the full amount of the award.", kind: "pending", shares: null },
+      { date: "2026-06-03", title: "IPO priced", detail: "28,000,000 Class A shares at $60.00 ($1.68B gross), above the revised $53 to $55 range. Prospectus dated June 3, 2026.", kind: "issuance", shares: 28_000_000 },
+      { date: "2026-07-03", title: "Underwriters' option window closes", detail: "Underwriters could buy up to 4,200,000 more Class A shares within 30 days of the prospectus date. Whether they did isn't stated in the filings checked.", kind: "option", shares: 4_200_000 },
+    ],
+    facts: [
+      { label: "Lock-up", title: "One release date, no staged schedule", body: "Directors, executive officers and holders of 1% or more of the shares were locked for 180 days after the June 3 prospectus date, so all of them became free to sell on the same day, November 30, 2026. A registration rights agreement imposed a matching 180-day standoff." },
+      { label: "Early release", title: "Underwriters could waive it", body: "J.P. Morgan and Morgan Stanley could release any locked shares early, in whole or in part, at any time." },
+      { label: "Locked holders", title: "Honeywell and Cambridge Quantum entities", body: "Together they hold 207,513,552 Class B shares, 79.5% of all shares after the IPO and 7.4 times the 28M shares sold in the IPO." },
+      { label: "Federal deal", title: "CHIPS award would add shares", body: "If the CHIPS award is finalized, Quantinuum would issue equity to the Department of Commerce for the full award amount (up to $100M)." },
     ],
   },
   {

@@ -4,12 +4,11 @@ import {
   getDilutionFilings,
   getShareHistory,
   hasGovernmentFunding,
-  scheduleFor,
   shareChange,
-  type ReleaseStatus,
   type SharePointRow,
 } from "@/lib/dilution";
-import { formatDate, formatShares, formatUsd } from "@/lib/format";
+import { formatDate, formatShares } from "@/lib/format";
+import { LockupTracker } from "./lockup-tracker";
 
 const h2 = "text-sm font-semibold uppercase tracking-wide text-muted";
 const card = "rounded-md border border-line bg-surface p-4";
@@ -44,7 +43,7 @@ export async function DilutionSection({ cik, ticker, lockup }: { cik: string; ti
         </div>
       )}
 
-      {lockup && <LockupSchedule lockup={lockup} ticker={ticker} />}
+      {lockup && <LockupTracker lockup={lockup} today={today()} />}
 
       {history.length > 1 && <ShareChart history={history} />}
 
@@ -111,94 +110,5 @@ function ShareChart({ history }: { history: SharePointRow[] }) {
         <span>{formatDate(points.at(-1)!.asOf)}</span>
       </div>
     </figure>
-  );
-}
-
-const STATUS_LABEL: Record<ReleaseStatus, string> = {
-  released: "Released",
-  next: "Next",
-  upcoming: "Upcoming",
-  pending: "Waiting on results date",
-  not_triggered: "Condition not met",
-};
-const STATUS_CLASS: Record<ReleaseStatus, string> = {
-  released: "bg-line text-muted",
-  next: "bg-warn-bg text-warn-fg",
-  upcoming: "bg-accent/10 text-accent",
-  pending: "bg-accent/10 text-accent",
-  not_triggered: "bg-line text-muted line-through",
-};
-
-function LockupSchedule({ lockup, ticker }: { lockup: Lockup; ticker: string }) {
-  const rows = scheduleFor(lockup, today());
-  const next = rows.find((r) => r.status === "next");
-  return (
-    <div className={card} id="lockup">
-      <h3 className="text-sm font-medium">IPO lock-up schedule</h3>
-      <p className="mt-1 text-sm text-muted">
-        {ticker}&rsquo;s IPO priced on {formatDate(lockup.prospectusDate)} at {formatUsd(lockup.ipoPriceUsd)} a share for{" "}
-        {formatShares(lockup.sharesOffered)} shares
-        {lockup.underwritersOption ? ` (plus an underwriters' option for ${formatShares(lockup.underwritersOption)} more)` : ""}.{" "}
-        {formatShares(lockup.sharesOutstandingAfterIpo)} shares were outstanding after the IPO ({lockup.sharesOutstandingNote}).{" "}
-        {lockup.summary}
-      </p>
-      {next && (
-        <p className="mt-2 text-sm">
-          <strong>Next release:</strong> {formatDate(next.date)} ·{" "}
-          {next.release.shares ? `up to ${formatShares(next.release.shares)} shares` : "number not stated"} · {next.release.holders}
-        </p>
-      )}
-      <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label="Lock-up release schedule">
-        <table className="w-full min-w-[560px] text-sm">
-          <thead className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
-            <tr>
-              <th className="py-1.5 pr-3 font-medium">Date</th>
-              <th className="py-1.5 pr-3 font-medium">When (per prospectus)</th>
-              <th className="py-1.5 pr-3 text-right font-medium">Up to shares</th>
-              <th className="py-1.5 pr-3 text-right font-medium">% of shares after IPO</th>
-              <th className="py-1.5 font-medium">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.index} className="border-b border-line align-top last:border-0">
-                <td className="whitespace-nowrap py-2 pr-3">
-                  {r.date ? (r.dateKind === "no_later_than" ? `By ${formatDate(r.date)}` : formatDate(r.date)) : "Not set yet"}
-                  {r.dateKind === "actual" && r.release.actualDateSource && (
-                    <a
-                      href={r.release.actualDateSource.url}
-                      className="block text-xs text-accent underline underline-offset-2"
-                      rel="noopener noreferrer"
-                      target="_blank"
-                    >
-                      {r.release.actualDateSource.label}
-                    </a>
-                  )}
-                </td>
-                <td className="py-2 pr-3">
-                  <div>{r.release.trigger}</div>
-                  <div className="text-xs text-muted">{r.release.holders}</div>
-                  {r.release.condition && <div className="text-xs text-muted">Condition: {r.release.condition}</div>}
-                </td>
-                <td className="tabular py-2 pr-3 text-right">{r.release.shares ? formatShares(r.release.shares) : "—"}</td>
-                <td className="tabular py-2 pr-3 text-right">
-                  {r.release.shares ? `${((r.release.shares / lockup.sharesOutstandingAfterIpo) * 100).toFixed(1)}%` : "—"}
-                </td>
-                <td className="py-2">
-                  <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${STATUS_CLASS[r.status]}`}>{STATUS_LABEL[r.status]}</span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-2 text-xs text-muted">
-        &ldquo;Up to&rdquo; amounts are the most that may be sold, not sales. {lockup.earlyRelease} Source:{" "}
-        <a href={lockup.prospectusUrl} className="underline" rel="noopener noreferrer" target="_blank">
-          final prospectus (SEC Form 424B4)
-        </a>
-        , checked {formatDate(lockup.verifiedAt)}.
-      </p>
-    </div>
   );
 }
