@@ -20,7 +20,14 @@ export async function LastUpdated({ viewer }: { viewer: Viewer }) {
         <>No data loaded yet</>
       )}
       {minAward > 0 && (
-        <> · Only awards with a lifetime value of {formatUsdCompact(minAward)} or more, so smaller contracts are not counted</>
+        <>
+          {" "}
+          · Only awards with a lifetime value of {formatUsdCompact(minAward)} or more, so smaller contracts are not counted (
+          <Link href="/methodology#coverage" className="underline underline-offset-2">
+            what&rsquo;s covered
+          </Link>
+          )
+        </>
       )}
       {delay > 0 && (
         <>

@@ -707,3 +707,41 @@ model DigestSubscriber {
 
   @@index([createdAt])
 }
+
+/// One run of the data-quality checks (src/jobs/reconcile.ts).
+model DataQualityRun {
+  id          String             @id @default(cuid())
+  startedAt   DateTime           @default(now()) @db.Timestamptz
+  finishedAt  DateTime?          @db.Timestamptz
+  /// Awards compared with USAspending and how many differed
+  awardsChecked   Int @default(0)
+  awardMismatches Int @default(0)
+  /// Companies whose rolled-up totals were recomputed from transactions, and how many differed
+  companiesChecked   Int @default(0)
+  companyMismatches  Int @default(0)
+  /// Share of obligations (last 24 months) going to recipients linked to a public company
+  publicShare Decimal? @db.Decimal(6, 4)
+  /// Share of obligations in the Unclassified sector
+  unclassifiedShare Decimal? @db.Decimal(6, 4)
+  checks      DataQualityCheck[]
+
+  @@index([startedAt])
+}
+
+/// A problem found by a data-quality run (matches aren't stored, only counted).
+model DataQualityCheck {
+  id      String         @id @default(cuid())
+  runId   String
+  /// "award" | "company"
+  kind    String
+  /// Award id or company ticker
+  item    String
+  field   String
+  ours    String?
+  theirs  String?
+  /// "mismatch" | "missing" | "fixed"
+  status  String
+  run     DataQualityRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+}

@@ -30,6 +30,11 @@ test.describe("free user", () => {
     await expect(page.getByText("Watchlists and email alerts are part of Pro")).toBeVisible();
   });
 
+  test("data-quality admin page is admin-only", async ({ page }) => {
+    await page.goto("/admin/data-quality");
+    await expect(page.getByRole("heading", { name: "Data quality" })).toHaveCount(0);
+  });
+
   test("admin renders not-found for non-admins", async ({ page }) => {
     // The status is 200 once the root shell has streamed; the admin layout never renders.
     await page.goto("/admin/matches");
@@ -87,6 +92,12 @@ test.describe("admin", () => {
     await page.goto("/company/LMT");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("LMT");
     await expect(page.getByRole("link", { name: "Get daily updates with Pro" })).toHaveCount(0);
+  });
+
+  test("data-quality page lists checks and unmatched recipients", async ({ page }) => {
+    await page.goto("/admin/data-quality");
+    await expect(page.getByRole("heading", { name: "Data quality" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Largest recipients with no company link" })).toBeVisible();
   });
 
   test("users page shows the Pro waitlist summary", async ({ page }) => {

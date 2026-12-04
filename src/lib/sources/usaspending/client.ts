@@ -117,3 +117,22 @@ export async function fetchToptierAgencies(): Promise<ToptierAgency[]> {
   const res = await apiJson<{ results: ToptierAgency[] }>("/api/v2/references/toptier_agencies/");
   return res.results;
 }
+
+/** The fields of USAspending's award detail endpoint that we reconcile against. */
+export interface UsaAwardDetail {
+  generated_unique_award_id?: string;
+  total_obligation?: number | null;
+  recipient?: { recipient_name?: string | null; recipient_uei?: string | null } | null;
+  awarding_agency?: { toptier_agency?: { name?: string | null; code?: string | null } | null } | null;
+  naics_hierarchy?: { base_code?: { code?: string | null } | null } | null;
+}
+
+/** One award's current record (GET /api/v2/awards/{generated_unique_award_id}/), or null if not found. */
+export async function fetchAward(awardId: string): Promise<UsaAwardDetail | null> {
+  try {
+    return await apiJson<UsaAwardDetail>(`/api/v2/awards/${encodeURIComponent(awardId)}/`);
+  } catch (err) {
+    if (err instanceof HttpError && err.status === 404) return null;
+    throw err;
+  }
+}

@@ -17,6 +17,8 @@ export async function tagPrograms(opts: { log?: Logger } = {}) {
     async ({ client, stats, log }) => {
       await client.query("BEGIN");
       try {
+        // Sectors are exclusive: an award goes to the first sector (config order) whose rules match.
+        const earlierSectors: string[] = [];
         for (const prog of programs) {
           await client.query(
             `INSERT INTO "Program" (slug, name, description, "matchRules", "sourceUrl", "createdAt", "updatedAt")
@@ -27,10 +29,15 @@ export async function tagPrograms(opts: { log?: Logger } = {}) {
           );
           const { sql, params } = rulesToSql(prog.rules, 2);
           await client.query(`DELETE FROM "AwardProgram" WHERE "programSlug" = $1`, [prog.slug]);
+          const exclusive =
+            prog.kind === "sector" && earlierSectors.length
+              ? ` AND NOT EXISTS (SELECT 1 FROM "AwardProgram" x WHERE x."awardId" = a.id AND x."programSlug" = ANY($${params.length + 2}::text[]))`
+              : "";
           const res = await client.query(
-            `INSERT INTO "AwardProgram" ("awardId", "programSlug") SELECT a.id, $1 FROM "Award" a WHERE ${sql}`,
-            [prog.slug, ...params],
+            `INSERT INTO "AwardProgram" ("awardId", "programSlug") SELECT a.id, $1 FROM "Award" a WHERE (${sql})${exclusive}`,
+            [prog.slug, ...params, ...(exclusive ? [earlierSectors] : [])],
           );
+          if (prog.kind === "sector") earlierSectors.push(prog.slug);
           stats.rowsUpserted += res.rowCount ?? 0;
           log.info(`program ${prog.slug}: ${res.rowCount} awards`);
         }

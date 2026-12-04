@@ -13,6 +13,8 @@ const PAGES = [
   "/grant-programs",
   "/grant-programs/11.037",
   "/digest",
+  "/methodology",
+  "/program/sector-aerospace-defense",
   "/ipo-lockups",
   "/company/SPCX",
   "/pricing",
@@ -93,7 +95,9 @@ test("announced commitments show on the program page and the named company's pag
 
 test("programs page groups sector themes and links every federal grant program", async ({ page }) => {
   await page.goto("/programs");
-  await expect(page.getByRole("heading", { name: "Sector themes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Investing themes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Industry sectors" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Aerospace & defense manufacturing" })).toBeVisible();
   for (const name of ["Space", "Artificial intelligence", "Health & biotech", "Cannabis", "Nuclear energy"]) {
     await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
   }

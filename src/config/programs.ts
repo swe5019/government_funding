@@ -1,3 +1,4 @@
+import { sectors } from "./sectors";
 import { themes } from "./themes";
 
 /**
@@ -38,6 +39,10 @@ export interface ProgramRules {
   recipientTickers?: string[];
   /** Awards whose description contains any of these (word-start, like keywords) are left out. */
   excludeKeywords?: string[];
+  /** Grants, loans and other assistance (not contracts) from these awarding agencies (toptier codes). */
+  assistanceFromAgencies?: string[];
+  /** Every award (the catch-all "Unclassified" sector). */
+  everything?: boolean;
 }
 
 /** Federal Register search for rules and notices about the program. */
@@ -50,8 +55,12 @@ export interface FederalRegisterQuery {
 
 export interface ProgramConfig {
   slug: string;
-  /** "program": a law or official program. "theme": an investing sector matched by rules. */
-  kind: "program" | "theme";
+  /**
+   * "program": a law or official program. "theme": an investing theme matched by rules (an award
+   * can be in several). "sector": an industry sector; every award is in exactly one, the first
+   * sector (in ./sectors.ts order) whose rules match.
+   */
+  kind: "program" | "theme" | "sector";
   name: string;
   description: string;
   sourceUrl: string;
@@ -108,4 +117,4 @@ const official: ProgramConfig[] = [
   },
 ];
 
-export const programs: ProgramConfig[] = [...official, ...themes];
+export const programs: ProgramConfig[] = [...official, ...themes, ...sectors];

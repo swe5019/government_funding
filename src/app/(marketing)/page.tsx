@@ -138,7 +138,12 @@ async function Sectors() {
   if (!themes.length) return null;
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Federal money by sector</h2>
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-lg font-semibold">Federal money by theme</h2>
+        <Link href="/programs" className="shrink-0 text-sm text-accent hover:underline">
+          All industry sectors →
+        </Link>
+      </div>
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {themes.map((p) => (
           <li key={p.slug}>
