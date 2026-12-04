@@ -9,6 +9,8 @@ import { pruneAwards } from "@/jobs/prune-awards";
 import { weeklyDigest } from "@/jobs/weekly-digest";
 import { filingExcerpt } from "@/jobs/filing-excerpt";
 import { shareCounts } from "@/jobs/share-counts";
+import { reconcile } from "@/jobs/reconcile";
+import { applyRecipientLinks } from "@/jobs/recipient-links";
 import { edgarFilings } from "@/jobs/edgar-filings";
 import { federalRegister } from "@/jobs/federal-register";
 import { edgarCompanies } from "@/jobs/edgar-companies";
@@ -61,6 +63,8 @@ Jobs:
   sam-opportunities      SAM.gov contract award notices, last 7 days (needs SAM_API_KEY)
   federal-register       Federal Register rules/notices for configured programs
   edgar-filings          8-Ks (screened for contract language) and 10-K Exhibit 21 subsidiaries
+  recipient-links        Apply hand-checked recipient -> company links (src/config/recipient-links.ts)
+  reconcile              Check awards against USAspending and company totals against transactions (Sundays)
   share-counts           Shares outstanding history from SEC XBRL (weekly, Sundays)
   filing-excerpt <TICKERS> Read-only: offering filings, shares outstanding and prospectus excerpts
       --forms 424B4        prospectus form to excerpt   --terms "lock-up,..."  phrases to find
@@ -122,7 +126,11 @@ async function main() {
       break;
     case "usaspending-daily":
       await syncAgencies();
-      await withJobLock(USASPENDING_LOCK, () => usaspendingDaily({ limit, minAwardUsd: minAward }));
+      const daily = await withJobLock(USASPENDING_LOCK, () => usaspendingDaily({ limit, minAwardUsd: minAward }));
+      for (const w of daily?.warnings ?? []) {
+        softFailures.push("usaspending-daily (grants check)");
+        reportJobError(new Error(w), "usaspending-daily");
+      }
       await withJobLock("rollup", () => rollupRecipients());
       await withJobLock("programs", () => tagPrograms());
       await withJobLock("mapping", () => matchAndRollup(false));
@@ -188,6 +196,15 @@ async function main() {
       await withJobLock("programs", () => rollupSummaries());
       await dbStats();
       break;
+    case "recipient-links":
+      await withJobLock("mapping", async () => {
+        await applyRecipientLinks();
+        await rollupSummaries();
+      });
+      break;
+    case "reconcile":
+      await withJobLock("reconcile", () => reconcile());
+      break;
     case "share-counts":
       await withJobLock("edgar", () => shareCounts({ limit }));
       break;
@@ -228,6 +245,7 @@ async function soft(name: string, fn: () => Promise<unknown>) {
 
 async function matchAndRollup(full: boolean) {
   await matchTickers({ full });
+  await applyRecipientLinks();
   // Admin decisions can move recipients between companies at any time; a full company
   // rollup after matching keeps every company's totals consistent.
   await rollupCompanies();

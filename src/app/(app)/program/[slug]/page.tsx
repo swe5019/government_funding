@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AnnouncedCommitments } from "@/components/announced-commitments";
+import { programs as programConfigs } from "@/config/programs";
 import { AwardScopeSections } from "@/components/award-scope-sections";
 import { LastUpdated } from "@/components/last-updated";
 import { SourceLink } from "@/components/source-link";
@@ -12,6 +13,8 @@ import { formatDate } from "@/lib/format";
 import { dataWindow } from "@/lib/gating/dataCutoff";
 import { getViewer } from "@/lib/gating/viewer";
 import { getProgram } from "@/lib/programs/queries";
+
+const KIND = new Map(programConfigs.map((p) => [p.slug, p.kind]));
 
 export async function generateMetadata({ params }: PageProps<"/program/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -49,10 +52,17 @@ async function Program({ params }: { params: PageProps<"/program/[slug]">["param
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight">{program.name}</h1>
         <p className="max-w-3xl text-sm text-muted">{program.description}</p>
-        {program.sourceUrl && (
+        {KIND.get(slug) === "sector" ? (
           <p className="text-sm">
-            Official program information: <SourceLink href={program.sourceUrl} label={new URL(program.sourceUrl).hostname} />
+            An industry sector: <Link href="/methodology#sectors" className="underline">how sectors are assigned</Link> · NAICS
+            codes: <SourceLink href="https://www.census.gov/naics/" label="census.gov" />
           </p>
+        ) : (
+          program.sourceUrl && (
+            <p className="text-sm">
+              Official program information: <SourceLink href={program.sourceUrl} label={new URL(program.sourceUrl).hostname} />
+            </p>
+          )
         )}
         <LastUpdated viewer={viewer} />
       </header>

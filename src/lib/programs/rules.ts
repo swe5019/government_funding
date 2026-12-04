@@ -36,6 +36,9 @@ export function rulesToSql(rules: ProgramRules, firstParam = 1): { sql: string; 
   if (rules.assistanceListings?.length) parts.push(`a."assistanceListing" = ANY(${p(rules.assistanceListings)}::text[])`);
   if (rules.defCodes?.length) parts.push(`a."defCodes" && ${p(rules.defCodes)}::text[]`);
   if (rules.allFromAgencies?.length) parts.push(`a."awardingAgencyCode" = ANY(${p(rules.allFromAgencies)}::text[])`);
+  if (rules.everything) parts.push("TRUE");
+  if (rules.assistanceFromAgencies?.length)
+    parts.push(`(a.category NOT IN ('CONTRACT', 'IDV') AND a."awardingAgencyCode" = ANY(${p(rules.assistanceFromAgencies)}::text[]))`);
   if (rules.naicsPrefixes?.length) parts.push(`a."naicsCode" LIKE ANY(${p(prefixes(rules.naicsPrefixes))}::text[])`);
   if (rules.pscPrefixes?.length) parts.push(`a."pscCode" LIKE ANY(${p(prefixes(rules.pscPrefixes))}::text[])`);
   if (rules.keywords?.length || rules.wholeWords?.length) {

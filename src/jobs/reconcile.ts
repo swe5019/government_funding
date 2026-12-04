@@ -1,0 +1,193 @@
+import { fetchAward, type UsaAwardDetail } from "@/lib/sources/usaspending/client";
+import { CONFIRMED_SQL } from "@/lib/mapping/sql";
+import { consoleLogger, runChunk, type Logger } from "./runner";
+
+/**
+ * Data-quality checks, stored as a DataQualityRun (+ DataQualityCheck rows for problems):
+ *
+ * 1. Awards vs USAspending: the largest awards plus a random sample are re-read from
+ *    USAspending's award endpoint and compared on total obligation, recipient UEI, awarding
+ *    agency and NAICS. A stale total is corrected in place (status "fixed").
+ * 2. Company totals vs transactions: for the largest companies, the rolled-up 12-month total
+ *    (CompanyAwardMonthly) is recomputed straight from AwardTransaction; any difference means a
+ *    rollup bug.
+ * 3. Coverage: the share of obligations linked to public companies, and the share in the
+ *    Unclassified sector.
+ *
+ * Fails (exit code, Sentry) when more than 1% of sampled awards differ by more than 1% of their
+ * value, or any company total is off by more than $1, after recording the run.
+ */
+
+const TOP_AWARDS = 50;
+const RANDOM_AWARDS = 150;
+const TOP_COMPANIES = 50;
+
+interface OurAward {
+  id: string;
+  total: string;
+  uei: string | null;
+  agency: string | null;
+  naics: string | null;
+  category: string;
+}
+
+export interface ReconcileResult {
+  runId: string;
+  awardsChecked: number;
+  awardMismatches: number;
+  companiesChecked: number;
+  companyMismatches: number;
+}
+
+export async function reconcile(
+  opts: { log?: Logger; fetch?: (id: string) => Promise<UsaAwardDetail | null>; now?: Date; sample?: { top: number; random: number } } = {},
+): Promise<ReconcileResult> {
+  const log = opts.log ?? consoleLogger;
+  const fetchOne = opts.fetch ?? fetchAward;
+  const now = opts.now ?? new Date();
+  const sample = opts.sample ?? { top: TOP_AWARDS, random: RANDOM_AWARDS };
+  let result = null as ReconcileResult | null;
+  let failure = null as string | null;
+
+  await runChunk(
+    { job: "reconcile", chunkKey: now.toISOString(), params: sample, force: true, attempts: 1, log },
+    async ({ client, stats }) => {
+      const { rows: run } = await client.query<{ id: string }>(
+        `INSERT INTO "DataQualityRun" (id, "startedAt") VALUES (gen_random_uuid()::text, $1) RETURNING id`,
+        [now],
+      );
+      const runId = run[0].id;
+      const problem = (kind: string, item: string, field: string, ours: unknown, theirs: unknown, status: string) =>
+        client.query(
+          `INSERT INTO "DataQualityCheck" (id, "runId", kind, item, field, ours, theirs, status)
+           VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7)`,
+          [runId, kind, item, field, ours === null || ours === undefined ? null : String(ours), theirs === null || theirs === undefined ? null : String(theirs), status],
+        );
+
+      // 1. Awards vs USAspending.
+      const { rows: awards } = await client.query<OurAward>(
+        `WITH pick AS (
+           (SELECT id FROM "Award" ORDER BY abs("totalObligated") DESC LIMIT $1)
+           UNION
+           (SELECT id FROM "Award" ORDER BY random() LIMIT $2)
+         )
+         SELECT a.id, a."totalObligated"::text AS total, r.uei, a."awardingAgencyCode" AS agency, a."naicsCode" AS naics, a.category::text AS category
+         FROM pick JOIN "Award" a ON a.id = pick.id LEFT JOIN "Recipient" r ON r.id = a."recipientId"`,
+        [sample.top, sample.random],
+      );
+      let awardMismatches = 0;
+      let bigMismatches = 0;
+      for (const a of awards) {
+        stats.rowsRead++;
+        let theirs: UsaAwardDetail | null;
+        try {
+          theirs = await fetchOne(a.id);
+        } catch (err) {
+          log.error(`award ${a.id}: ${err instanceof Error ? err.message : err}`);
+          continue;
+        }
+        if (!theirs) {
+          awardMismatches++;
+          await problem("award", a.id, "exists", "yes", "not found", "missing");
+          continue;
+        }
+        let mismatch = false;
+        const ours = Number(a.total);
+        const their = Number(theirs.total_obligation ?? NaN);
+        if (Number.isFinite(their) && Math.abs(ours - their) > 1) {
+          mismatch = true;
+          if (Math.abs(ours - their) > Math.abs(their) * 0.01) bigMismatches++;
+          await client.query(`UPDATE "Award" SET "totalObligated" = $2, "updatedAt" = now() WHERE id = $1`, [a.id, their]);
+          await problem("award", a.id, "totalObligated", ours, their, "fixed");
+        }
+        const theirUei = theirs.recipient?.recipient_uei ?? null;
+        if (a.uei && theirUei && a.uei !== theirUei) {
+          mismatch = true;
+          await problem("award", a.id, "recipientUei", a.uei, theirUei, "mismatch");
+        }
+        const theirAgency = theirs.awarding_agency?.toptier_agency?.code ?? null;
+        if (a.agency && theirAgency && a.agency !== theirAgency) {
+          mismatch = true;
+          await problem("award", a.id, "awardingAgency", a.agency, theirAgency, "mismatch");
+        }
+        const theirNaics = theirs.naics_hierarchy?.base_code?.code ?? null;
+        if (a.naics && theirNaics && a.naics !== theirNaics) {
+          mismatch = true;
+          await problem("award", a.id, "naics", a.naics, theirNaics, "mismatch");
+        }
+        if (mismatch) awardMismatches++;
+      }
+
+      // 2. Company totals vs transactions (realtime view, last 12 full months + this one).
+      const since12 = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
+      const { rows: companies } = await client.query<{ cik: string; ticker: string; rolled: string; recomputed: string }>(
+        `WITH rolled AS (
+           SELECT "companyCik" AS cik, SUM(obligated) AS total FROM "CompanyAwardMonthly"
+           WHERE view = 'REALTIME' AND "agencyCode" = 'ALL' AND category = 'ALL' AND NOT "includesPossible" AND month >= $1::date
+           GROUP BY 1 ORDER BY abs(SUM(obligated)) DESC LIMIT $2
+         )
+         SELECT r.cik, c.ticker, r.total::text AS rolled,
+                COALESCE((SELECT SUM(t.obligation) FROM "TickerMatch" tm
+                          JOIN "Award" a ON a."recipientId" = tm."recipientId"
+                          JOIN "AwardTransaction" t ON t."awardId" = a.id
+                          WHERE tm."companyCik" = r.cik AND ${CONFIRMED_SQL} AND t."actionDate" >= $1::date), 0)::text AS recomputed
+         FROM rolled r JOIN "Company" c ON c.cik = r.cik`,
+        [since12, TOP_COMPANIES],
+      );
+      let companyMismatches = 0;
+      for (const c of companies) {
+        if (Math.abs(Number(c.rolled) - Number(c.recomputed)) > 1) {
+          companyMismatches++;
+          await problem("company", c.ticker, "last12", c.rolled, c.recomputed, "mismatch");
+        }
+      }
+
+      // 3. Coverage shares (last 24 months).
+      const since24 = new Date(Date.UTC(now.getUTCFullYear() - 2, now.getUTCMonth(), 1));
+      const { rows: cov } = await client.query<{ public_share: string | null; unclassified_share: string | null }>(
+        `WITH t AS (
+           SELECT t.obligation, a.id AS award_id,
+                  EXISTS (SELECT 1 FROM "TickerMatch" tm WHERE tm."recipientId" = a."recipientId" AND ${CONFIRMED_SQL}) AS linked
+           FROM "AwardTransaction" t JOIN "Award" a ON a.id = t."awardId" WHERE t."actionDate" >= $1::date AND t.obligation > 0
+         )
+         SELECT (SUM(obligation) FILTER (WHERE linked) / NULLIF(SUM(obligation), 0))::text AS public_share,
+                (SUM(obligation) FILTER (WHERE EXISTS (SELECT 1 FROM "AwardProgram" ap WHERE ap."awardId" = t.award_id AND ap."programSlug" = 'sector-unclassified'))
+                   / NULLIF(SUM(obligation), 0))::text AS unclassified_share
+         FROM t`,
+        [since24],
+      );
+
+      // 4. The largest recipients with no confirmed company link, for review (printed only).
+      const { rows: unlinked } = await client.query<{ name: string; uei: string | null; parent: string | null; total: string; suggestion: string | null }>(
+        `SELECT r.name, r.uei, r."parentName" AS parent, SUM(t.obligation)::text AS total,
+                (SELECT c.ticker || ' ' || round(tm.confidence::numeric, 2) FROM "TickerMatch" tm JOIN "Company" c ON c.cik = tm."companyCik"
+                  WHERE tm."recipientId" = r.id) AS suggestion
+         FROM "Recipient" r JOIN "Award" a ON a."recipientId" = r.id JOIN "AwardTransaction" t ON t."awardId" = a.id
+         WHERE t."actionDate" >= $1::date AND r."recipientType" IN ('BUSINESS', 'UNKNOWN')
+           AND NOT EXISTS (SELECT 1 FROM "TickerMatch" tm WHERE tm."recipientId" = r.id AND ${CONFIRMED_SQL})
+         GROUP BY r.id ORDER BY SUM(t.obligation) DESC LIMIT 40`,
+        [since24],
+      );
+      log.info("largest business recipients with no confirmed company link (last 24 months):");
+      for (const u of unlinked) {
+        log.info(`  ${u.name} | UEI ${u.uei ?? "-"} | parent ${u.parent ?? "-"} | ${Math.round(Number(u.total) / 1e6)}M | possible: ${u.suggestion ?? "-"}`);
+      }
+
+      await client.query(
+        `UPDATE "DataQualityRun" SET "finishedAt" = now(), "awardsChecked" = $2, "awardMismatches" = $3,
+           "companiesChecked" = $4, "companyMismatches" = $5, "publicShare" = $6, "unclassifiedShare" = $7 WHERE id = $1`,
+        [runId, awards.length, awardMismatches, companies.length, companyMismatches, cov[0]?.public_share ?? null, cov[0]?.unclassified_share ?? null],
+      );
+      stats.rowsUpserted = awardMismatches + companyMismatches;
+      result = { runId, awardsChecked: awards.length, awardMismatches, companiesChecked: companies.length, companyMismatches };
+      log.info(
+        `reconcile: ${awards.length} awards checked, ${awardMismatches} differed (${bigMismatches} by >1%); ` +
+          `${companies.length} company totals checked, ${companyMismatches} differed; public share ${cov[0]?.public_share}, unclassified ${cov[0]?.unclassified_share}`,
+      );
+      if (awards.length && bigMismatches / awards.length > 0.01) failure = `${bigMismatches} of ${awards.length} sampled awards differ from USAspending by more than 1%`;
+      if (companyMismatches) failure = `${failure ? failure + "; " : ""}${companyMismatches} company totals don't match their transactions`;
+    },
+  );
+  if (failure) throw new Error(failure);
+  return result!;
+}

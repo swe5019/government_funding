@@ -146,6 +146,7 @@ export async function usaspendingDaily(opts: { log?: Logger; limit?: number; min
     `SELECT "dataThrough" AS through FROM "DataFreshness" WHERE source = 'usaspending'`,
   );
 
+  const rowsRead: Record<string, number> = {};
   for (const req of dailyRequests(rows[0]?.through ?? null, new Date())) {
     let maxLm: string | null = null;
     await runChunk(
@@ -159,10 +160,30 @@ export async function usaspendingDaily(opts: { log?: Logger; limit?: number; min
       async (ctx) => {
         const r = await downloadAndLoad(req, ctx, { kind: "now" }, opts.limit, minAwardUsd || undefined);
         maxLm = r.maxLastModified;
+        rowsRead[`${req.kind}:${req.dateType}`] = ctx.stats.rowsRead;
       },
     );
-    if (maxLm) await markFresh("usaspending", maxLm);
+    if (maxLm) {
+      await markFresh("usaspending", maxLm);
+      // Per-kind freshness, so a gap in grants (published on a slower cycle) shows on its own.
+      await markFresh(`usaspending-${req.kind}`, maxLm);
+    }
   }
+  const warnings: string[] = [];
+  if (assistanceFilterLooksBroken(rowsRead)) {
+    // Seen in Oct-Nov 2026: the last-modified query returned nothing while grants were being
+    // published. The action-date query still loads them, but this needs a look.
+    warnings.push(
+      `assistance by last_modified_date returned 0 rows while assistance by action_date returned ${rowsRead["assistance:action_date"]}; grants may be missing updates`,
+    );
+    log.error(warnings.at(-1)!);
+  }
+  return { rowsRead, warnings };
+}
+
+/** True when grants came back by action date but not by last-modified date in the same run. */
+export function assistanceFilterLooksBroken(rowsRead: Record<string, number>): boolean {
+  return (rowsRead["assistance:last_modified_date"] ?? -1) === 0 && (rowsRead["assistance:action_date"] ?? 0) > 0;
 }
 
 /** Load a local zip/CSV (fixtures, or a file downloaded by hand from usaspending.gov). */

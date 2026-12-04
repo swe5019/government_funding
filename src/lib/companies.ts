@@ -229,3 +229,21 @@ export async function getCompanyAwardsForExport(cik: string, win: DataWindow, li
     limit,
   );
 }
+
+/** Net obligations by industry sector (src/config/sectors.ts; every award is in one), confirmed recipients. */
+export async function getSectorMix(cik: string, win: DataWindow): Promise<Breakdown[]> {
+  const rows = await prisma.$queryRawUnsafe<{ key: string; label: string; obligated: string }[]>(
+    `SELECT pr.slug AS key, pr.name AS label, SUM(t.obligation)::text AS obligated
+     FROM "TickerMatch" tm
+     JOIN "Award" a ON a."recipientId" = tm."recipientId"
+     JOIN "AwardTransaction" t ON t."awardId" = a.id
+     JOIN "AwardProgram" ap ON ap."awardId" = a.id AND ap."programSlug" LIKE 'sector-%'
+     JOIN "Program" pr ON pr.slug = ap."programSlug"
+     WHERE tm."companyCik" = $1 AND ${CONFIRMED_SQL} AND t."actionDate" >= $2::date AND t."availableAt" <= $3
+     GROUP BY 1, 2 HAVING SUM(t.obligation) <> 0 ORDER BY SUM(t.obligation) DESC`,
+    cik,
+    start(win),
+    availableBefore(win),
+  );
+  return rows.map((r) => ({ key: r.key, label: r.label, obligated: Number(r.obligated) }));
+}

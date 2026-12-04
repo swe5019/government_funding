@@ -31,16 +31,32 @@ const h2 = "text-sm font-semibold uppercase tracking-wide text-muted";
 async function Programs() {
   const viewer = await getViewer();
   const [all, grants] = await Promise.all([listPrograms(viewer.plan), listGrantPrograms({ plan: viewer.plan })]);
-  const official = all.filter((p) => KIND.get(p.slug) !== "theme");
+  const official = all.filter((p) => KIND.get(p.slug) === "program");
   const themes = all.filter((p) => KIND.get(p.slug) === "theme");
+  // Largest first; Unclassified always last.
+  const sectors = all
+    .filter((p) => KIND.get(p.slug) === "sector")
+    .sort((a, b) => Number(a.slug === "sector-unclassified") - Number(b.slug === "sector-unclassified") || Number(b.total) - Number(a.total));
+  const sectorTotal = sectors.reduce((s, p) => s + Number(p.total), 0);
   return (
     <>
       <LastUpdated viewer={viewer} />
       <section className="space-y-2">
-        <h2 className={h2}>Sector themes</h2>
+        <h2 className={h2}>Industry sectors</h2>
         <p className="text-xs text-muted">
-          Contracts and grants grouped by investing sector using agencies, industry codes and keywords. Each page explains
-          exactly what it matches.
+          Every award is in exactly one sector, by the government&rsquo;s NAICS industry code on the contract (grants by awarding
+          agency), so these add up to the full {formatUsdCompact(sectorTotal)} in the data.{" "}
+          <Link href="/methodology#sectors" className="underline">
+            How sectors are assigned
+          </Link>
+        </p>
+        <SectorTable items={sectors} total={sectorTotal} />
+      </section>
+      <section className="space-y-2">
+        <h2 className={h2}>Investing themes</h2>
+        <p className="text-xs text-muted">
+          Cross-cutting themes (AI, space, quantum, drones and more) matched by agencies, industry codes and keywords. An award
+          can be in several themes, or none. Each page explains exactly what it matches.
         </p>
         <ProgramGrid items={themes} />
       </section>
@@ -81,5 +97,38 @@ function ProgramGrid({ items }: { items: ProgramListItem[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function SectorTable({ items, total }: { items: ProgramListItem[]; total: number }) {
+  return (
+    <div className="overflow-x-auto rounded-md border border-line bg-surface">
+      <table className="w-full text-sm">
+        <thead className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+          <tr>
+            <th className="px-3 py-2 font-medium">Sector</th>
+            <th className="px-3 py-2 text-right font-medium">Obligated</th>
+            <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Share</th>
+            <th className="px-3 py-2 text-right font-medium">Public companies</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((p) => (
+            <tr key={p.slug} className="border-b border-line last:border-0">
+              <td className="px-3 py-2">
+                <Link href={`/program/${p.slug}`} className="hover:underline">
+                  {p.name}
+                </Link>
+              </td>
+              <td className="tabular px-3 py-2 text-right">{formatUsdCompact(p.total)}</td>
+              <td className="tabular hidden px-3 py-2 text-right sm:table-cell">
+                {total > 0 ? `${((Number(p.total) / total) * 100).toFixed(1)}%` : "—"}
+              </td>
+              <td className="tabular px-3 py-2 text-right">{p.publicCompanies}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

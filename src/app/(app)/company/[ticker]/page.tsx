@@ -25,6 +25,7 @@ import {
   AWARD_EVENT_MIN_USD,
   getAwardEvents,
   getCategoryMix,
+  getSectorMix,
   getCompanyByTicker,
   getCompanyLargestAwards,
   getCompanyMonthly,
@@ -78,11 +79,12 @@ async function Company({ params }: { params: PageProps<"/company/[ticker]">["par
 
   const now = new Date();
   const chartFrom = win.historyStart ?? new Date(Date.UTC(now.getUTCFullYear() - 3, now.getUTCMonth(), 1));
-  const [monthly, withPossible, agencies, categories, largest, recipients, announcements, filings, commitments] = await Promise.all([
+  const [monthly, withPossible, agencies, categories, sectorMix, largest, recipients, announcements, filings, commitments] = await Promise.all([
     getCompanyMonthly(company.cik, win),
     getCompanyMonthly(company.cik, win, true),
     getTopAgencies(company.cik, win),
     getCategoryMix(company.cik, win),
+    getSectorMix(company.cik, win),
     getCompanyLargestAwards(company.cik, win),
     getCompanyRecipients(company.cik, win),
     getAnnouncements(company.cik, { days: 90, availableBefore: win.availableBefore, limit: 10 }),
@@ -181,6 +183,31 @@ async function Company({ params }: { params: PageProps<"/company/[ticker]">["par
             ) : (
               <p className="text-sm text-muted">No awards in this period.</p>
             )}
+          </div>
+        </section>
+        <section className={section}>
+          <h2 className={h2}>By industry sector</h2>
+          <div className={card}>
+            {sectorMix.length ? (
+              <ul className="divide-y divide-line text-sm">
+                {sectorMix.map((c) => (
+                  <li key={c.key} className="flex justify-between gap-3 py-2">
+                    <Link href={`/program/${c.key}`} className="hover:underline">
+                      {c.label}
+                    </Link>
+                    <span className="tabular">{formatUsdCompact(c.obligated)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">No awards in this period.</p>
+            )}
+            <p className="mt-2 text-xs text-muted">
+              By the NAICS industry code on each award.{" "}
+              <Link href="/methodology#sectors" className="underline">
+                How sectors work
+              </Link>
+            </p>
           </div>
         </section>
         <section className={section}>

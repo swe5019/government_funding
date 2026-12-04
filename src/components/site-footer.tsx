@@ -18,6 +18,7 @@ export function SiteFooter() {
           <Link href="/digest" className="underline">Free weekly email</Link>
           <Link href="/programs" className="underline">Sectors and programs</Link>
           <Link href="/grant-programs" className="underline">Grant programs</Link>
+          <Link href="/methodology" className="underline">Methodology &amp; coverage</Link>
           <Link href="/disclaimer" className="underline">Disclaimer</Link>
           <Link href="/privacy" className="underline">Privacy</Link>
           <Link href="/terms" className="underline">Terms</Link>
